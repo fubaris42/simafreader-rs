@@ -5,6 +5,7 @@ use crate::model::{
 };
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -366,18 +367,26 @@ fn run_with_timeout(
     timeout: Duration,
     missing_msg: &str,
 ) -> Result<String, String> {
-    let mut child = Command::new(bin)
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound && !missing_msg.is_empty() {
-                missing_msg.to_string()
-            } else {
-                format!("Could not run {bin}: {e}")
-            }
-        })?;
+    let mut child = unsafe {
+        Command::new(bin)
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .pre_exec(|| {
+                // Put the child in its own process group so a timeout can kill
+                // the whole tree (including any helper processes it spawns).
+                libc::setpgid(0, 0);
+                Ok(())
+            })
+            .spawn()
+    }
+    .map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound && !missing_msg.is_empty() {
+            missing_msg.to_string()
+        } else {
+            format!("Could not run {bin}: {e}")
+        }
+    })?;
 
     let pid = child.id();
     let mut stdout = child.stdout.take().ok_or("no stdout")?;
@@ -406,7 +415,7 @@ fn run_with_timeout(
         Err(_) => {
             // Timed out: kill the process and reap it before reporting.
             unsafe {
-                libc::kill(pid as libc::pid_t, libc::SIGKILL);
+                libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
             }
             let _ = rx.recv();
             let _ = out_handle.join();
