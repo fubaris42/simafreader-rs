@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
+use std::time::Duration;
 
 /// Decide whether a PDF/DJVU should open in page-windowed mode.
 pub fn should_partial_load(path: &Path, settings: &Settings) -> bool {
@@ -378,6 +379,7 @@ fn run_with_timeout(
             }
         })?;
 
+    let pid = child.id();
     let mut stdout = child.stdout.take().ok_or("no stdout")?;
     let mut stderr = child.stderr.take().ok_or("no stderr")?;
     let out_handle = std::thread::spawn(move || {
@@ -391,19 +393,25 @@ fn run_with_timeout(
         buf
     });
 
-    let start = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break st,
-            Ok(None) => {
-                if start.elapsed() >= timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(format!("{bin} timed out after {}s", timeout.as_secs()));
-                }
-                std::thread::sleep(Duration::from_millis(15));
+    // Wait for the child on a helper thread so the timeout is a blocking
+    // receive instead of a poll loop.
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait());
+    });
+
+    let status = match rx.recv_timeout(timeout) {
+        Ok(Ok(st)) => st,
+        Ok(Err(e)) => return Err(format!("wait {bin}: {e}")),
+        Err(_) => {
+            // Timed out: kill the process and reap it before reporting.
+            unsafe {
+                libc::kill(pid as libc::pid_t, libc::SIGKILL);
             }
-            Err(e) => return Err(format!("wait {bin}: {e}")),
+            let _ = rx.recv();
+            let _ = out_handle.join();
+            let _ = err_handle.join();
+            return Err(format!("{bin} timed out after {}s", timeout.as_secs()));
         }
     };
 
