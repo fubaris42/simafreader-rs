@@ -111,7 +111,10 @@ pub fn layout_block(
             let cont_indent = " ".repeat(prefix_w);
             let inner_w = w.saturating_sub(prefix_w).max(6);
             let styled: Vec<StyledSpan> = inlines.iter().map(StyledSpan::from_inline).collect();
-            for (li, mut line) in wrap_spans(&styled, inner_w, justify).into_iter().enumerate() {
+            for (li, mut line) in wrap_spans(&styled, inner_w, justify)
+                .into_iter()
+                .enumerate()
+            {
                 let lead = if li == 0 {
                     StyledSpan {
                         text: prefix.clone(),
@@ -201,7 +204,9 @@ pub fn layout_block(
                 });
             }
         }
-        Block::Image { alt, src, reason, .. } => {
+        Block::Image {
+            alt, src, reason, ..
+        } => {
             if picture_mode == PictureMode::Blocks {
                 if let Some(rgba) = images.get(block) {
                     let max_cols = w.saturating_sub(2).max(4);

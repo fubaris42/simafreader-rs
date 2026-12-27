@@ -17,7 +17,8 @@ struct ManifestItem {
 }
 
 pub fn parse_epub(path: &Path) -> Result<ParsedDocument, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
     if meta.len() > MAX_EPUB_FILE_BYTES {
         return Err(format!(
             "EPUB exceeds {} MB limit ({} MB)",
@@ -57,7 +58,10 @@ pub fn parse_epub(path: &Path) -> Result<ParsedDocument, String> {
 
     for node in opf_doc.descendants() {
         match node.tag_name().name() {
-            "title" if book_title.is_empty() || node.parent().map(|p| p.tag_name().name()) == Some("metadata") => {
+            "title"
+                if book_title.is_empty()
+                    || node.parent().map(|p| p.tag_name().name()) == Some("metadata") =>
+            {
                 if let Some(t) = node.text() {
                     let c = clean_text(t);
                     if !c.is_empty() {
@@ -94,7 +98,10 @@ pub fn parse_epub(path: &Path) -> Result<ParsedDocument, String> {
 
     let mut raw_toc: Vec<(String, String, usize)> = Vec::new();
     // Prefer EPUB3 nav document, fall back to EPUB2 NCX.
-    if let Some(nav_item) = manifest.values().find(|m| m.properties.split_whitespace().any(|p| p == "nav")) {
+    if let Some(nav_item) = manifest
+        .values()
+        .find(|m| m.properties.split_whitespace().any(|p| p == "nav"))
+    {
         if let Ok(nav_html) = read_zip_string(&mut zip, &nav_item.href, 4 * 1024 * 1024) {
             raw_toc = parse_nav_toc(&nav_html, zip_dirname(&nav_item.href));
         }
@@ -103,7 +110,11 @@ pub fn parse_epub(path: &Path) -> Result<ParsedDocument, String> {
         let ncx_item = ncx_id
             .as_deref()
             .and_then(|id| manifest.get(id))
-            .or_else(|| manifest.values().find(|m| m.media_type == "application/x-dtbncx+xml"));
+            .or_else(|| {
+                manifest
+                    .values()
+                    .find(|m| m.media_type == "application/x-dtbncx+xml")
+            });
         if let Some(item) = ncx_item {
             if let Ok(ncx_xml) = read_zip_string(&mut zip, &item.href, 4 * 1024 * 1024) {
                 raw_toc = parse_ncx_toc(&ncx_xml, zip_dirname(&item.href));
@@ -222,7 +233,12 @@ fn parse_ncx_toc(xml: &str, base_dir: &str) -> Vec<(String, String, usize)> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    fn walk(node: Node<'_, '_>, base_dir: &str, level: usize, out: &mut Vec<(String, String, usize)>) {
+    fn walk(
+        node: Node<'_, '_>,
+        base_dir: &str,
+        level: usize,
+        out: &mut Vec<(String, String, usize)>,
+    ) {
         for child in node.children() {
             if child.tag_name().name() != "navPoint" {
                 continue;
@@ -240,7 +256,10 @@ fn parse_ncx_toc(xml: &str, base_dir: &str) -> Vec<(String, String, usize)> {
                     }
                     "content" => {
                         if let Some(s) = sub.attribute("src") {
-                            src = resolve_relative_zip(base_dir, &percent_decode(s.split('#').next().unwrap_or(s)));
+                            src = resolve_relative_zip(
+                                base_dir,
+                                &percent_decode(s.split('#').next().unwrap_or(s)),
+                            );
                         }
                     }
                     _ => {}
@@ -265,14 +284,23 @@ fn parse_nav_toc(html: &str, base_dir: &str) -> Vec<(String, String, usize)> {
     use scraper::{ElementRef, Html};
     let doc = Html::parse_document(html);
     let mut out = Vec::new();
-    fn walk_ol(el: ElementRef<'_>, base_dir: &str, level: usize, out: &mut Vec<(String, String, usize)>) {
+    fn walk_ol(
+        el: ElementRef<'_>,
+        base_dir: &str,
+        level: usize,
+        out: &mut Vec<(String, String, usize)>,
+    ) {
         for child in el.children() {
-            let Some(li) = ElementRef::wrap(child) else { continue };
+            let Some(li) = ElementRef::wrap(child) else {
+                continue;
+            };
             if !li.value().name().eq_ignore_ascii_case("li") {
                 continue;
             }
             for part in li.children() {
-                let Some(pel) = ElementRef::wrap(part) else { continue };
+                let Some(pel) = ElementRef::wrap(part) else {
+                    continue;
+                };
                 let tag = pel.value().name().to_ascii_lowercase();
                 if tag == "a" {
                     if let Some(href) = pel.value().attr("href") {
@@ -291,7 +319,11 @@ fn parse_nav_toc(html: &str, base_dir: &str) -> Vec<(String, String, usize)> {
             }
         }
     }
-    for el in doc.root_element().descendants().filter_map(ElementRef::wrap) {
+    for el in doc
+        .root_element()
+        .descendants()
+        .filter_map(ElementRef::wrap)
+    {
         if el.value().name().eq_ignore_ascii_case("nav") {
             let is_toc = el
                 .value()
@@ -318,7 +350,11 @@ fn zip_dirname(path: &str) -> &str {
     path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
 }
 
-fn read_zip_string(zip: &mut ZipArchive<File>, entry_name: &str, max_bytes: u64) -> Result<String, String> {
+fn read_zip_string(
+    zip: &mut ZipArchive<File>,
+    entry_name: &str,
+    max_bytes: u64,
+) -> Result<String, String> {
     let entry = zip
         .by_name(entry_name)
         .map_err(|_| format!("Missing EPUB entry: {entry_name}"))?;

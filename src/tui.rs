@@ -5,8 +5,7 @@ use crate::annotations::{
 };
 use crate::clipboard::{copy_text, paste_text};
 use crate::config::{
-    load_progress, round_step, save_progress, save_settings, GraphicsRequest,
-    Settings,
+    load_progress, round_step, save_progress, save_settings, GraphicsRequest, Settings,
 };
 use crate::graphics::{
     encode_iterm2, encode_kitty, encode_sixel, fit_cell_box, half_block_grid, kitty_delete_all,
@@ -22,7 +21,9 @@ use crossterm::event::{
     MouseEvent, MouseEventKind,
 };
 use crossterm::queue;
-use crossterm::style::{Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor};
+use crossterm::style::{
+    Attribute, Color, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor,
+};
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, size, Clear, ClearType, EnterAlternateScreen,
     LeaveAlternateScreen,
@@ -209,7 +210,13 @@ impl App {
         std::panic::set_hook(Box::new(move |info| {
             let _ = disable_raw_mode();
             let mut o = stdout();
-            let _ = queue!(o, Show, DisableMouseCapture, ResetColor, LeaveAlternateScreen);
+            let _ = queue!(
+                o,
+                Show,
+                DisableMouseCapture,
+                ResetColor,
+                LeaveAlternateScreen
+            );
             let _ = o.flush();
             prev_hook(info);
         }));
@@ -229,7 +236,13 @@ impl App {
         self.persist_progress();
         let _ = disable_raw_mode();
         let mut o = stdout();
-        let _ = queue!(o, Show, DisableMouseCapture, ResetColor, LeaveAlternateScreen);
+        let _ = queue!(
+            o,
+            Show,
+            DisableMouseCapture,
+            ResetColor,
+            LeaveAlternateScreen
+        );
         let _ = o.flush();
         res
     }
@@ -259,7 +272,13 @@ impl App {
                         self.dirty = true;
                     }
                     Event::Paste(text) => {
-                        if matches!(self.mode, Mode::Search { .. } | Mode::Command | Mode::NotePrompt | Mode::PagePrompt) {
+                        if matches!(
+                            self.mode,
+                            Mode::Search { .. }
+                                | Mode::Command
+                                | Mode::NotePrompt
+                                | Mode::PagePrompt
+                        ) {
                             self.input_buf.push_str(&text.replace('\n', " "));
                             if matches!(self.mode, Mode::Search { .. }) {
                                 self.update_search_live();
@@ -342,7 +361,10 @@ impl App {
             Mode::Settings => self.handle_settings_key(key),
             Mode::Help => self.handle_help_key(key),
             Mode::Picture => {
-                if matches!(key.code, KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter | KeyCode::Char(' ')) {
+                if matches!(
+                    key.code,
+                    KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter | KeyCode::Char(' ')
+                ) {
                     self.clear_native_picture();
                     self.mode = Mode::Normal;
                 }
@@ -452,7 +474,9 @@ impl App {
             }
             KeyCode::Char('G') => {
                 if self.pending_count.is_empty() {
-                    if let (Some((_, last)), Some(total)) = (self.doc.loaded_range, self.doc.page_count) {
+                    if let (Some((_, last)), Some(total)) =
+                        (self.doc.loaded_range, self.doc.page_count)
+                    {
                         if last < total {
                             self.jump_to_page(total);
                             return;
@@ -499,7 +523,10 @@ impl App {
                 let _ = save_settings(&self.config_dir, &self.settings);
             }
             KeyCode::Enter => {
-                if matches!(self.doc.blocks.get(self.cursor).map(|b| &b.block), Some(Block::Image { .. })) {
+                if matches!(
+                    self.doc.blocks.get(self.cursor).map(|b| &b.block),
+                    Some(Block::Image { .. })
+                ) {
                     self.picture_sent_native = false;
                     self.mode = Mode::Picture;
                 }
@@ -521,7 +548,14 @@ impl App {
             }
             KeyCode::Char('z') => {
                 self.zen = !self.zen;
-                self.notice = Some(if self.zen { "Zen mode on" } else { "Zen mode off" }.to_string());
+                self.notice = Some(
+                    if self.zen {
+                        "Zen mode on"
+                    } else {
+                        "Zen mode off"
+                    }
+                    .to_string(),
+                );
             }
             KeyCode::Char('s') => {
                 self.list_cursor = 0;
@@ -551,13 +585,19 @@ impl App {
             KeyCode::Char('g') => self.cursor = 0,
             KeyCode::Char('G') => self.cursor = self.texts.len().saturating_sub(1),
             KeyCode::Char('y') | KeyCode::Enter => {
-                let (lo, hi) = (self.select_anchor.min(self.cursor), self.select_anchor.max(self.cursor));
+                let (lo, hi) = (
+                    self.select_anchor.min(self.cursor),
+                    self.select_anchor.max(self.cursor),
+                );
                 let text = self.texts[lo..=hi.min(self.texts.len().saturating_sub(1))].join("\n\n");
                 self.do_copy(text);
                 self.mode = Mode::Normal;
             }
             KeyCode::Char('H') => {
-                let (lo, hi) = (self.select_anchor.min(self.cursor), self.select_anchor.max(self.cursor));
+                let (lo, hi) = (
+                    self.select_anchor.min(self.cursor),
+                    self.select_anchor.max(self.cursor),
+                );
                 self.add_highlight(lo, hi);
                 self.mode = Mode::Normal;
             }
@@ -707,8 +747,12 @@ impl App {
         match key.code {
             KeyCode::Esc | KeyCode::Char('s') | KeyCode::Char('q') => self.mode = Mode::Normal,
             KeyCode::Char('j') | KeyCode::Down => self.list_cursor = (self.list_cursor + 1) % ROWS,
-            KeyCode::Char('k') | KeyCode::Up => self.list_cursor = (self.list_cursor + ROWS - 1) % ROWS,
-            KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => self.adjust_setting(self.list_cursor, 1),
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.list_cursor = (self.list_cursor + ROWS - 1) % ROWS
+            }
+            KeyCode::Char('l') | KeyCode::Right | KeyCode::Enter => {
+                self.adjust_setting(self.list_cursor, 1)
+            }
             KeyCode::Char('h') | KeyCode::Left => self.adjust_setting(self.list_cursor, -1),
             _ => {}
         }
@@ -726,15 +770,20 @@ impl App {
             1 => {
                 let voices = self.settings.voices_for(self.settings.engine);
                 if !voices.is_empty() {
-                    let cur = voices.iter().position(|v| v == &self.settings.voice).unwrap_or(0);
+                    let cur = voices
+                        .iter()
+                        .position(|v| v == &self.settings.voice)
+                        .unwrap_or(0);
                     let next = (cur as i32 + dir).rem_euclid(voices.len() as i32) as usize;
                     self.settings.voice = voices[next].clone();
                 }
             }
             2 => {
                 let next = self.settings.speed + (dir as f64) * self.settings.speed_step;
-                self.settings.speed =
-                    round_step(next.clamp(self.settings.speed_min, self.settings.speed_max), self.settings.speed_step);
+                self.settings.speed = round_step(
+                    next.clamp(self.settings.speed_min, self.settings.speed_max),
+                    self.settings.speed_step,
+                );
             }
             3 => self.settings.auto_advance = !self.settings.auto_advance,
             4 => {
@@ -766,7 +815,9 @@ impl App {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => self.mode = Mode::Normal,
             KeyCode::Char('j') | KeyCode::Down => self.help_scroll += 1,
-            KeyCode::Char('k') | KeyCode::Up => self.help_scroll = self.help_scroll.saturating_sub(1),
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.help_scroll = self.help_scroll.saturating_sub(1)
+            }
             _ => {}
         }
     }
@@ -871,7 +922,14 @@ impl App {
             }
             "zen" => {
                 self.zen = !self.zen;
-                self.notice = Some(if self.zen { "Zen mode on" } else { "Zen mode off" }.to_string());
+                self.notice = Some(
+                    if self.zen {
+                        "Zen mode on"
+                    } else {
+                        "Zen mode off"
+                    }
+                    .to_string(),
+                );
             }
             "justify" => {
                 self.settings.justify = !self.settings.justify;
@@ -901,7 +959,10 @@ impl App {
                     self.notice = Some(format!("Margin: {}", self.settings.margin));
                     let _ = save_settings(&self.config_dir, &self.settings);
                 } else {
-                    self.notice = Some(format!("Margin: {} (use :margin 0-8)", self.settings.margin));
+                    self.notice = Some(format!(
+                        "Margin: {} (use :margin 0-8)",
+                        self.settings.margin
+                    ));
                 }
             }
             "graphics" => {
@@ -935,7 +996,8 @@ impl App {
                 }
             }
             "loadmore" => {
-                if let (Some((_, last)), Some(total)) = (self.doc.loaded_range, self.doc.page_count) {
+                if let (Some((_, last)), Some(total)) = (self.doc.loaded_range, self.doc.page_count)
+                {
                     if last < total {
                         self.jump_to_page((last + 1).min(total));
                     } else {
@@ -1018,10 +1080,16 @@ impl App {
                 ) {
                     Ok(new_doc) => {
                         self.doc = new_doc;
-                        self.texts = self.doc.blocks.iter().map(|b| block_text(&b.block)).collect();
+                        self.texts = self
+                            .doc
+                            .blocks
+                            .iter()
+                            .map(|b| block_text(&b.block))
+                            .collect();
                         self.layout_cache.clear();
                         let range = self.doc.loaded_range.unwrap_or((target, target));
-                        self.notice = Some(format!("Loaded pages {}-{} of {total}", range.0, range.1));
+                        self.notice =
+                            Some(format!("Loaded pages {}-{} of {total}", range.0, range.1));
                     }
                     Err(e) => {
                         self.error = Some(e);
@@ -1030,7 +1098,12 @@ impl App {
                 }
             }
         }
-        if let Some(ch) = self.doc.chapters.iter().find(|c| c.title == format!("Page {target}")) {
+        if let Some(ch) = self
+            .doc
+            .chapters
+            .iter()
+            .find(|c| c.title == format!("Page {target}"))
+        {
             self.jump_to(ch.start_block);
         }
     }
@@ -1048,7 +1121,12 @@ impl App {
         match res {
             Ok(doc) => {
                 self.doc = doc;
-                self.texts = self.doc.blocks.iter().map(|b| block_text(&b.block)).collect();
+                self.texts = self
+                    .doc
+                    .blocks
+                    .iter()
+                    .map(|b| block_text(&b.block))
+                    .collect();
                 self.layout_cache.clear();
                 self.cursor = self.cursor.min(self.texts.len().saturating_sub(1));
                 self.notice = Some("Full document loaded".to_string());
@@ -1075,9 +1153,15 @@ impl App {
             }
         }
         if let Some(first) = if backward {
-            self.search_matches.iter().rposition(|&i| i <= self.cursor).or(Some(self.search_matches.len().saturating_sub(1)))
+            self.search_matches
+                .iter()
+                .rposition(|&i| i <= self.cursor)
+                .or(Some(self.search_matches.len().saturating_sub(1)))
         } else {
-            self.search_matches.iter().position(|&i| i >= self.cursor).or(Some(0))
+            self.search_matches
+                .iter()
+                .position(|&i| i >= self.cursor)
+                .or(Some(0))
         } {
             if first < self.search_matches.len() {
                 self.search_idx = Some(first);
@@ -1106,7 +1190,9 @@ impl App {
 
     fn do_copy(&mut self, text: String) {
         match copy_text(&text) {
-            Ok(tool) => self.notice = Some(format!("Copied {} chars via {tool}", text.chars().count())),
+            Ok(tool) => {
+                self.notice = Some(format!("Copied {} chars via {tool}", text.chars().count()))
+            }
             Err(e) => self.error = Some(format!("Copy failed: {e}")),
         }
     }
@@ -1120,7 +1206,9 @@ impl App {
 
     fn toggle_bookmark(&mut self) {
         if let Some(pos) = self.annotations.iter().position(|a| {
-            a.book_path == self.doc.path && a.block_index == self.cursor && a.kind == AnnotationKind::Bookmark
+            a.book_path == self.doc.path
+                && a.block_index == self.cursor
+                && a.kind == AnnotationKind::Bookmark
         }) {
             self.annotations.remove(pos);
             self.notice = Some("Bookmark removed".to_string());
@@ -1130,7 +1218,8 @@ impl App {
                 &self.doc.path,
                 &self.doc.title,
                 db.map(|b| b.chapter_title.clone()),
-                db.map(|b| b.source.clone()).unwrap_or_else(|| format!("block {}", self.cursor + 1)),
+                db.map(|b| b.source.clone())
+                    .unwrap_or_else(|| format!("block {}", self.cursor + 1)),
                 self.cursor,
                 AnnotationKind::Bookmark,
                 self.texts.get(self.cursor).map(|s| truncate_cols(s, 120)),
@@ -1152,7 +1241,8 @@ impl App {
             &self.doc.path,
             &self.doc.title,
             db.map(|b| b.chapter_title.clone()),
-            db.map(|b| b.source.clone()).unwrap_or_else(|| format!("block {}", lo + 1)),
+            db.map(|b| b.source.clone())
+                .unwrap_or_else(|| format!("block {}", lo + 1)),
             lo,
             AnnotationKind::Highlight,
             Some(text),
@@ -1170,7 +1260,8 @@ impl App {
             &self.doc.path,
             &self.doc.title,
             db.map(|b| b.chapter_title.clone()),
-            db.map(|b| b.source.clone()).unwrap_or_else(|| format!("block {}", self.cursor + 1)),
+            db.map(|b| b.source.clone())
+                .unwrap_or_else(|| format!("block {}", self.cursor + 1)),
             self.cursor,
             AnnotationKind::Note,
             self.texts.get(self.cursor).map(|s| truncate_cols(s, 120)),
@@ -1213,7 +1304,12 @@ impl App {
         }
         self.job_id += 1;
         let next_texts: Vec<String> = (0..self.settings.prefetch_count)
-            .map(|i| self.texts.get(self.cursor + 1 + i).cloned().unwrap_or_default())
+            .map(|i| {
+                self.texts
+                    .get(self.cursor + 1 + i)
+                    .cloned()
+                    .unwrap_or_default()
+            })
             .collect();
         let mut lookahead = Vec::new();
         if self.settings.prefetch_count > 0 {
@@ -1232,9 +1328,21 @@ impl App {
                 chars += t.len();
             }
         }
-        if self.worker.send_play(self.job_id, &text, &next_texts, &lookahead, &self.settings, reason) {
+        if self.worker.send_play(
+            self.job_id,
+            &text,
+            &next_texts,
+            &lookahead,
+            &self.settings,
+            reason,
+        ) {
             self.playing = true;
-            if self.error.as_deref().map(|e| e.starts_with("TTS")).unwrap_or(false) {
+            if self
+                .error
+                .as_deref()
+                .map(|e| e.starts_with("TTS"))
+                .unwrap_or(false)
+            {
                 self.error = None;
             }
         } else {
@@ -1322,7 +1430,13 @@ impl App {
 
         let footer_rows = if self.zen { 0 } else { 1 };
         let notice_rows = usize::from(
-            !self.zen && (self.error.is_some() || self.notice.is_some() || matches!(self.mode, Mode::Search { .. } | Mode::Command | Mode::NotePrompt | Mode::PagePrompt)),
+            !self.zen
+                && (self.error.is_some()
+                    || self.notice.is_some()
+                    || matches!(
+                        self.mode,
+                        Mode::Search { .. } | Mode::Command | Mode::NotePrompt | Mode::PagePrompt
+                    )),
         );
         let body_h = h.saturating_sub(footer_rows + notice_rows).max(1);
 
@@ -1392,8 +1506,13 @@ impl App {
 
         self.last_row_blocks.clear();
         for screen_r in 0..body_h {
-            queue!(out, MoveTo(0, screen_r as u16), ResetColor, Clear(ClearType::CurrentLine))
-                .map_err(|e| e.to_string())?;
+            queue!(
+                out,
+                MoveTo(0, screen_r as u16),
+                ResetColor,
+                Clear(ClearType::CurrentLine)
+            )
+            .map_err(|e| e.to_string())?;
             let flat_idx = self.scroll_row + screen_r;
             let Some(row) = flat.get(flat_idx) else {
                 self.last_row_blocks.push(None);
@@ -1413,7 +1532,11 @@ impl App {
                 queue!(out, Print(" ".repeat(margin))).map_err(|e| e.to_string())?;
             }
             let marker = if is_cur {
-                if self.playing { "▸ " } else { "▌ " }
+                if self.playing {
+                    "▸ "
+                } else {
+                    "▌ "
+                }
             } else if is_bm && !is_spacer {
                 "• "
             } else if is_hl && !is_spacer {
@@ -1422,11 +1545,21 @@ impl App {
                 "  "
             };
             if is_cur {
-                queue!(out, SetAttribute(Attribute::Bold), Print(marker), SetAttribute(Attribute::Reset))
-                    .map_err(|e| e.to_string())?;
+                queue!(
+                    out,
+                    SetAttribute(Attribute::Bold),
+                    Print(marker),
+                    SetAttribute(Attribute::Reset)
+                )
+                .map_err(|e| e.to_string())?;
             } else {
-                queue!(out, SetAttribute(Attribute::Dim), Print(marker), SetAttribute(Attribute::Reset))
-                    .map_err(|e| e.to_string())?;
+                queue!(
+                    out,
+                    SetAttribute(Attribute::Dim),
+                    Print(marker),
+                    SetAttribute(Attribute::Reset)
+                )
+                .map_err(|e| e.to_string())?;
             }
 
             if is_spacer {
@@ -1459,10 +1592,12 @@ impl App {
                 };
                 if !chunk.is_empty() {
                     if let Some((r, g, b)) = sp.rgb_fg {
-                        queue!(out, SetForegroundColor(Color::Rgb { r, g, b })).map_err(|e| e.to_string())?;
+                        queue!(out, SetForegroundColor(Color::Rgb { r, g, b }))
+                            .map_err(|e| e.to_string())?;
                     }
                     if let Some((r, g, b)) = sp.rgb_bg {
-                        queue!(out, SetBackgroundColor(Color::Rgb { r, g, b })).map_err(|e| e.to_string())?;
+                        queue!(out, SetBackgroundColor(Color::Rgb { r, g, b }))
+                            .map_err(|e| e.to_string())?;
                     }
                     if sp.style.bold {
                         queue!(out, SetAttribute(Attribute::Bold)).map_err(|e| e.to_string())?;
@@ -1471,20 +1606,24 @@ impl App {
                         queue!(out, SetAttribute(Attribute::Italic)).map_err(|e| e.to_string())?;
                     }
                     if sp.style.underline {
-                        queue!(out, SetAttribute(Attribute::Underlined)).map_err(|e| e.to_string())?;
+                        queue!(out, SetAttribute(Attribute::Underlined))
+                            .map_err(|e| e.to_string())?;
                     }
                     if sp.style.strike {
-                        queue!(out, SetAttribute(Attribute::CrossedOut)).map_err(|e| e.to_string())?;
+                        queue!(out, SetAttribute(Attribute::CrossedOut))
+                            .map_err(|e| e.to_string())?;
                     }
                     if sp.style.dim {
                         queue!(out, SetAttribute(Attribute::Dim)).map_err(|e| e.to_string())?;
                     }
                     queue!(out, Print(&chunk)).map_err(|e| e.to_string())?;
-                    queue!(out, ResetColor, SetAttribute(Attribute::Reset)).map_err(|e| e.to_string())?;
+                    queue!(out, ResetColor, SetAttribute(Attribute::Reset))
+                        .map_err(|e| e.to_string())?;
                     if is_sel {
                         queue!(out, SetAttribute(Attribute::Reverse)).map_err(|e| e.to_string())?;
                     } else if is_hl || is_match {
-                        queue!(out, SetAttribute(Attribute::Underlined)).map_err(|e| e.to_string())?;
+                        queue!(out, SetAttribute(Attribute::Underlined))
+                            .map_err(|e| e.to_string())?;
                     }
                     printed += str_width(&chunk);
                 }
@@ -1495,7 +1634,18 @@ impl App {
 
         // Draw overlays cleanly over the body area.
         match self.mode {
-            Mode::Toc => self.render_list_modal(&mut out, w, body_h, "Table of Contents (Enter jump, Esc close)", &self.doc.toc.iter().map(|e| format!("{}{}", "  ".repeat(e.level.min(4)), e.title)).collect::<Vec<_>>())?,
+            Mode::Toc => self.render_list_modal(
+                &mut out,
+                w,
+                body_h,
+                "Table of Contents (Enter jump, Esc close)",
+                &self
+                    .doc
+                    .toc
+                    .iter()
+                    .map(|e| format!("{}{}", "  ".repeat(e.level.min(4)), e.title))
+                    .collect::<Vec<_>>(),
+            )?,
             Mode::Annotations => {
                 let items: Vec<String> = self
                     .annotations
@@ -1507,11 +1657,25 @@ impl App {
                             AnnotationKind::Highlight => "HL",
                             AnnotationKind::Note => "NT",
                         };
-                        let preview = a.note.as_deref().or(a.selected_text.as_deref()).unwrap_or("");
-                        format!("[{tag}] {} · {}", a.locator, truncate_cols(preview, w.saturating_sub(24)))
+                        let preview = a
+                            .note
+                            .as_deref()
+                            .or(a.selected_text.as_deref())
+                            .unwrap_or("");
+                        format!(
+                            "[{tag}] {} · {}",
+                            a.locator,
+                            truncate_cols(preview, w.saturating_sub(24))
+                        )
                     })
                     .collect();
-                self.render_list_modal(&mut out, w, body_h, "Annotations (Enter jump, d delete, e export, Esc close)", &items)?;
+                self.render_list_modal(
+                    &mut out,
+                    w,
+                    body_h,
+                    "Annotations (Enter jump, d delete, e export, Esc close)",
+                    &items,
+                )?;
             }
             Mode::History => {
                 let items: Vec<String> = self
@@ -1527,13 +1691,29 @@ impl App {
                     format!("Engine        : {}", self.settings.engine.as_str()),
                     format!("Voice         : {}", self.settings.voice),
                     format!("Speed         : {:.1}x", self.settings.speed),
-                    format!("Auto-advance  : {}", if self.settings.auto_advance { "on" } else { "off" }),
+                    format!(
+                        "Auto-advance  : {}",
+                        if self.settings.auto_advance {
+                            "on"
+                        } else {
+                            "off"
+                        }
+                    ),
                     format!("Prefetch      : {}", self.settings.prefetch_count),
                     format!("Pictures      : {}", self.settings.pictures.as_str()),
-                    format!("Justify       : {}", if self.settings.justify { "on" } else { "off" }),
+                    format!(
+                        "Justify       : {}",
+                        if self.settings.justify { "on" } else { "off" }
+                    ),
                     format!("Margin        : {}", self.settings.margin),
                 ];
-                self.render_list_modal(&mut out, w, body_h, "Settings (h/l/Enter change, Esc close)", &items)?;
+                self.render_list_modal(
+                    &mut out,
+                    w,
+                    body_h,
+                    "Settings (h/l/Enter change, Esc close)",
+                    &items,
+                )?;
             }
             Mode::Help => {
                 let lines = [
@@ -1554,7 +1734,13 @@ impl App {
                     ":              Command palette (:page, :note, :export, :loadall, :graphics, :history, :quit)",
                     "q / Ctrl+c     Quit",
                 ];
-                self.render_text_modal(&mut out, w, body_h, "Help (j/k scroll, Esc close)", &lines)?;
+                self.render_text_modal(
+                    &mut out,
+                    w,
+                    body_h,
+                    "Help (j/k scroll, Esc close)",
+                    &lines,
+                )?;
             }
             _ => {}
         }
@@ -1562,7 +1748,8 @@ impl App {
         // Notice / prompt line.
         if notice_rows > 0 {
             let y = (h - footer_rows - 1) as u16;
-            queue!(out, MoveTo(0, y), ResetColor, Clear(ClearType::CurrentLine)).map_err(|e| e.to_string())?;
+            queue!(out, MoveTo(0, y), ResetColor, Clear(ClearType::CurrentLine))
+                .map_err(|e| e.to_string())?;
             let line = match self.mode {
                 Mode::Search { backward } => {
                     let prefix = if backward { "?" } else { "/" };
@@ -1587,7 +1774,12 @@ impl App {
             if self.error.is_some() && self.mode == Mode::Normal {
                 queue!(out, SetAttribute(Attribute::Bold)).map_err(|e| e.to_string())?;
             }
-            queue!(out, Print(truncate_cols(&line, w)), SetAttribute(Attribute::Reset)).map_err(|e| e.to_string())?;
+            queue!(
+                out,
+                Print(truncate_cols(&line, w)),
+                SetAttribute(Attribute::Reset)
+            )
+            .map_err(|e| e.to_string())?;
         }
 
         // Status bar (reverse video using terminal's default fg/bg, just like less/bat).
@@ -1646,8 +1838,13 @@ impl App {
         let modal_h = body_h.min(items.len().max(1) + 2);
         let scroll = self.list_cursor.saturating_sub(modal_h.saturating_sub(3));
         for r in 0..modal_h {
-            queue!(out, MoveTo(0, r as u16), ResetColor, Clear(ClearType::CurrentLine))
-                .map_err(|e| e.to_string())?;
+            queue!(
+                out,
+                MoveTo(0, r as u16),
+                ResetColor,
+                Clear(ClearType::CurrentLine)
+            )
+            .map_err(|e| e.to_string())?;
             if r == 0 {
                 queue!(
                     out,
@@ -1657,12 +1854,22 @@ impl App {
                 )
                 .map_err(|e| e.to_string())?;
             } else if r == modal_h - 1 {
-                queue!(out, SetAttribute(Attribute::Dim), Print("─".repeat(w)), SetAttribute(Attribute::Reset))
-                    .map_err(|e| e.to_string())?;
+                queue!(
+                    out,
+                    SetAttribute(Attribute::Dim),
+                    Print("─".repeat(w)),
+                    SetAttribute(Attribute::Reset)
+                )
+                .map_err(|e| e.to_string())?;
             } else if items.is_empty() {
                 if r == 1 {
-                    queue!(out, SetAttribute(Attribute::Dim), Print(" (empty)"), SetAttribute(Attribute::Reset))
-                        .map_err(|e| e.to_string())?;
+                    queue!(
+                        out,
+                        SetAttribute(Attribute::Dim),
+                        Print(" (empty)"),
+                        SetAttribute(Attribute::Reset)
+                    )
+                    .map_err(|e| e.to_string())?;
                 }
             } else if let Some(item) = items.get(scroll + r - 1) {
                 let idx = scroll + r - 1;
@@ -1700,29 +1907,55 @@ impl App {
         )
         .map_err(|e| e.to_string())?;
         for r in 1..body_h {
-            queue!(out, MoveTo(0, r as u16), ResetColor, Clear(ClearType::CurrentLine))
-                .map_err(|e| e.to_string())?;
+            queue!(
+                out,
+                MoveTo(0, r as u16),
+                ResetColor,
+                Clear(ClearType::CurrentLine)
+            )
+            .map_err(|e| e.to_string())?;
             if let Some(line) = lines.get(self.help_scroll + r - 1) {
-                queue!(out, Print(truncate_cols(&format!(" {line}"), w))).map_err(|e| e.to_string())?;
+                queue!(out, Print(truncate_cols(&format!(" {line}"), w)))
+                    .map_err(|e| e.to_string())?;
             }
         }
         Ok(())
     }
 
-    fn render_picture(&mut self, out: &mut std::io::Stdout, w: usize, h: usize) -> Result<(), String> {
+    fn render_picture(
+        &mut self,
+        out: &mut std::io::Stdout,
+        w: usize,
+        h: usize,
+    ) -> Result<(), String> {
         queue!(out, Clear(ClearType::All), MoveTo(0, 0), ResetColor).map_err(|e| e.to_string())?;
         let Some(block) = self.doc.blocks.get(self.cursor).map(|b| b.block.clone()) else {
             self.mode = Mode::Normal;
             return Ok(());
         };
-        let Block::Image { ref alt, ref src, ref reason, .. } = block else {
+        let Block::Image {
+            ref alt,
+            ref src,
+            ref reason,
+            ..
+        } = block
+        else {
             self.mode = Mode::Normal;
             return Ok(());
         };
-        let name = if !alt.is_empty() { alt.as_str() } else { src.as_str() };
+        let name = if !alt.is_empty() {
+            alt.as_str()
+        } else {
+            src.as_str()
+        };
         let rgba = self.images.get(&block);
         let title = if let Some(ref img) = rgba {
-            format!(" {name} · {}×{} · {} ", img.width, img.height, self.graphics.backend.as_str())
+            format!(
+                " {name} · {}×{} · {} ",
+                img.width,
+                img.height,
+                self.graphics.backend.as_str()
+            )
         } else {
             format!(" {name} ")
         };
@@ -1762,7 +1995,8 @@ impl App {
                 GraphicsBackend::Sixel => {
                     queue!(out, MoveTo(col_off, 1)).map_err(|e| e.to_string())?;
                     out.flush().map_err(|e| e.to_string())?;
-                    let seq = wrap_for_multiplexer(&encode_sixel(&img, 64), self.graphics.multiplexer);
+                    let seq =
+                        wrap_for_multiplexer(&encode_sixel(&img, 64), self.graphics.multiplexer);
                     out.write_all(seq.as_bytes()).map_err(|e| e.to_string())?;
                     self.picture_sent_native = true;
                 }
@@ -1772,10 +2006,12 @@ impl App {
                         queue!(out, MoveTo(col_off, (ri + 1) as u16)).map_err(|e| e.to_string())?;
                         for cell in line {
                             if let Some((r, g, b)) = cell.fg {
-                                queue!(out, SetForegroundColor(Color::Rgb { r, g, b })).map_err(|e| e.to_string())?;
+                                queue!(out, SetForegroundColor(Color::Rgb { r, g, b }))
+                                    .map_err(|e| e.to_string())?;
                             }
                             if let Some((r, g, b)) = cell.bg {
-                                queue!(out, SetBackgroundColor(Color::Rgb { r, g, b })).map_err(|e| e.to_string())?;
+                                queue!(out, SetBackgroundColor(Color::Rgb { r, g, b }))
+                                    .map_err(|e| e.to_string())?;
                             }
                             queue!(out, Print(cell.ch), ResetColor).map_err(|e| e.to_string())?;
                         }
@@ -1784,8 +2020,14 @@ impl App {
             }
         } else {
             let msg = reason.as_deref().unwrap_or("unable to decode image");
-            queue!(out, MoveTo(1, 2), SetAttribute(Attribute::Dim), Print(format!("▣ {name} · {msg}")), SetAttribute(Attribute::Reset))
-                .map_err(|e| e.to_string())?;
+            queue!(
+                out,
+                MoveTo(1, 2),
+                SetAttribute(Attribute::Dim),
+                Print(format!("▣ {name} · {msg}")),
+                SetAttribute(Attribute::Reset)
+            )
+            .map_err(|e| e.to_string())?;
         }
 
         queue!(

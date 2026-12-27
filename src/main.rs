@@ -143,7 +143,10 @@ fn main() -> ExitCode {
         if let Some(req) = GraphicsRequest::parse(g) {
             settings.graphics = req;
         } else {
-            warning = Some(format!("Invalid --graphics value '{g}', using {}", settings.graphics.as_str()));
+            warning = Some(format!(
+                "Invalid --graphics value '{g}', using {}",
+                settings.graphics.as_str()
+            ));
         }
     }
     if let Some(j) = cli.justify {

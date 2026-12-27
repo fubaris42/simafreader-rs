@@ -217,7 +217,11 @@ impl Settings {
             Engine::EdgeTts => &self.custom_voices.edge_tts,
         };
         let mut out = Vec::new();
-        for v in defaults.iter().map(|s| (*s).to_string()).chain(custom.iter().cloned()) {
+        for v in defaults
+            .iter()
+            .map(|s| (*s).to_string())
+            .chain(custom.iter().cloned())
+        {
             if !out.contains(&v) {
                 out.push(v);
             }
@@ -232,7 +236,10 @@ impl Settings {
         self.speed_min = self.speed_min.clamp(0.25, 3.0);
         self.speed_max = self.speed_max.clamp(self.speed_min, 4.0);
         self.speed_step = self.speed_step.clamp(0.01, 1.0);
-        self.speed = round_step(self.speed.clamp(self.speed_min, self.speed_max), self.speed_step);
+        self.speed = round_step(
+            self.speed.clamp(self.speed_min, self.speed_max),
+            self.speed_step,
+        );
         self.prefetch_count = self.prefetch_count.min(5);
         self.jump_size = self.jump_size.clamp(1, 200);
         self.margin = self.margin.min(8);

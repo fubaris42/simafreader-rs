@@ -22,14 +22,25 @@ pub fn should_partial_load(path: &Path, settings: &Settings) -> bool {
     bytes >= (threshold_mb as u64) * 1024 * 1024
 }
 
-pub fn open_pdf(path: &Path, settings: &Settings, force_full: bool) -> Result<ParsedDocument, String> {
+pub fn open_pdf(
+    path: &Path,
+    settings: &Settings,
+    force_full: bool,
+) -> Result<ParsedDocument, String> {
     let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let partial = !force_full && should_partial_load(&abs, settings);
     if !partial {
         let stdout = extract_pdf_range(&abs, None, None, settings)?;
         let pages = split_pages(&stdout);
         let count = pages.len();
-        return Ok(build_paged_doc(&abs, DocumentFormat::Pdf, pages, 1, Some(count), None));
+        return Ok(build_paged_doc(
+            &abs,
+            DocumentFormat::Pdf,
+            pages,
+            1,
+            Some(count),
+            None,
+        ));
     }
     let total = pdf_page_count(&abs, settings);
     let win = settings.pdf_window_pages.max(5);
@@ -45,14 +56,25 @@ pub fn open_pdf(path: &Path, settings: &Settings, force_full: bool) -> Result<Pa
     ))
 }
 
-pub fn open_djvu(path: &Path, settings: &Settings, force_full: bool) -> Result<ParsedDocument, String> {
+pub fn open_djvu(
+    path: &Path,
+    settings: &Settings,
+    force_full: bool,
+) -> Result<ParsedDocument, String> {
     let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let partial = !force_full && should_partial_load(&abs, settings);
     if !partial {
         let stdout = extract_djvu_range(&abs, None, None, settings)?;
         let pages = split_pages(&stdout);
         let count = pages.len();
-        return Ok(build_paged_doc(&abs, DocumentFormat::Djvu, pages, 1, Some(count), None));
+        return Ok(build_paged_doc(
+            &abs,
+            DocumentFormat::Djvu,
+            pages,
+            1,
+            Some(count),
+            None,
+        ));
     }
     let total = djvu_page_count(&abs);
     let win = settings.pdf_window_pages.max(5);
@@ -198,7 +220,12 @@ pub fn pdf_page_count(path: &Path, settings: &Settings) -> Option<usize> {
     } else {
         "pdfinfo".to_string()
     };
-    if let Ok(out) = run_with_timeout(&pdfinfo, &[path.to_string_lossy().to_string()], Duration::from_secs(5), "") {
+    if let Ok(out) = run_with_timeout(
+        &pdfinfo,
+        &[path.to_string_lossy().to_string()],
+        Duration::from_secs(5),
+        "",
+    ) {
         for line in out.lines() {
             if let Some(rest) = line.strip_prefix("Pages:") {
                 if let Ok(n) = rest.trim().parse::<usize>() {
@@ -211,7 +238,13 @@ pub fn pdf_page_count(path: &Path, settings: &Settings) -> Option<usize> {
 }
 
 pub fn djvu_page_count(path: &Path) -> Option<usize> {
-    let out = run_with_timeout("djvudump", &[path.to_string_lossy().to_string()], Duration::from_secs(5), "").ok()?;
+    let out = run_with_timeout(
+        "djvudump",
+        &[path.to_string_lossy().to_string()],
+        Duration::from_secs(5),
+        "",
+    )
+    .ok()?;
     for line in out.lines() {
         let mut iter = line.split_whitespace();
         while let Some(tok) = iter.next() {

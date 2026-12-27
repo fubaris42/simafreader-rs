@@ -87,7 +87,11 @@ pub fn resolve_graphics(req: GraphicsRequest) -> GraphicsResolution {
             backend: GraphicsBackend::Iterm2,
             reason: format!(
                 "{} supports iTerm2 inline images",
-                if !program.is_empty() { &program } else { &lc_term }
+                if !program.is_empty() {
+                    &program
+                } else {
+                    &lc_term
+                }
             ),
             multiplexer,
         };
@@ -97,7 +101,10 @@ pub fn resolve_graphics(req: GraphicsRequest) -> GraphicsResolution {
         || term.contains("mlterm")
         || term.contains("yaft")
         || term.contains("contour")
-        || matches!(program.as_str(), "WezTerm" | "foot" | "mlterm" | "contour" | "Konsole")
+        || matches!(
+            program.as_str(),
+            "WezTerm" | "foot" | "mlterm" | "contour" | "Konsole"
+        )
     {
         return GraphicsResolution {
             backend: GraphicsBackend::Sixel,
@@ -134,7 +141,9 @@ pub fn fit_cell_box(img_w: u32, img_h: u32, max_cols: usize, max_rows: usize) ->
     }
     let nat_w = img_w as f64;
     let nat_h = (img_h as f64) / 2.0;
-    let scale = (max_cols as f64 / nat_w).min(max_rows as f64 / nat_h).min(1.0);
+    let scale = (max_cols as f64 / nat_w)
+        .min(max_rows as f64 / nat_h)
+        .min(1.0);
     let cols = (nat_w * scale).round().max(1.0) as usize;
     let rows = (nat_h * scale).round().max(1.0) as usize;
     (cols.min(max_cols), rows.min(max_rows))
@@ -419,7 +428,8 @@ impl ImageCache {
         if let Some(hit) = self.cache.get(&key) {
             return hit.clone();
         }
-        let decoded = if !is_supported_image_mime(mime.as_deref(), src) && !src.starts_with("data:") {
+        let decoded = if !is_supported_image_mime(mime.as_deref(), src) && !src.starts_with("data:")
+        {
             None
         } else if let Some(ze) = zip_entry {
             self.load_from_zip(ze).and_then(|b| decode_image(&b))
@@ -449,7 +459,10 @@ impl ImageCache {
             return None;
         }
         let mut buf = Vec::new();
-        entry.take(MAX_IMAGE_BYTES as u64).read_to_end(&mut buf).ok()?;
+        entry
+            .take(MAX_IMAGE_BYTES as u64)
+            .read_to_end(&mut buf)
+            .ok()?;
         Some(buf)
     }
 }
@@ -460,7 +473,11 @@ fn load_from_file(path: &Path) -> Option<Vec<u8>> {
         return None;
     }
     let mut buf = Vec::new();
-    File::open(path).ok()?.take(MAX_IMAGE_BYTES as u64).read_to_end(&mut buf).ok()?;
+    File::open(path)
+        .ok()?
+        .take(MAX_IMAGE_BYTES as u64)
+        .read_to_end(&mut buf)
+        .ok()?;
     Some(buf)
 }
 

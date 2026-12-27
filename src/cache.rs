@@ -28,7 +28,12 @@ pub struct CachedPdfPages {
 }
 
 pub fn cache_root(settings: &Settings) -> PathBuf {
-    if let Some(dir) = settings.cache_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(dir) = settings
+        .cache_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return PathBuf::from(dir);
     }
     if let Ok(xdg) = env::var("XDG_CACHE_HOME") {
@@ -66,9 +71,15 @@ pub fn read_cached_doc(settings: &Settings, path: &Path) -> Option<ParsedDocumen
     let key = file_cache_key(path)?;
     let dir = cache_root(settings).join("docs");
     let candidates = if settings.cache_compress {
-        [dir.join(format!("{key}.json.gz")), dir.join(format!("{key}.json"))]
+        [
+            dir.join(format!("{key}.json.gz")),
+            dir.join(format!("{key}.json")),
+        ]
     } else {
-        [dir.join(format!("{key}.json")), dir.join(format!("{key}.json.gz"))]
+        [
+            dir.join(format!("{key}.json")),
+            dir.join(format!("{key}.json.gz")),
+        ]
     };
     for candidate in candidates {
         if !candidate.exists() {
@@ -120,7 +131,10 @@ pub fn read_cached_pdf_pages(settings: &Settings, path: &Path) -> Option<CachedP
     }
     let key = file_cache_key(path)?;
     let dir = cache_root(settings).join("paged");
-    let candidates = [dir.join(format!("{key}.json.gz")), dir.join(format!("{key}.json"))];
+    let candidates = [
+        dir.join(format!("{key}.json.gz")),
+        dir.join(format!("{key}.json")),
+    ];
     for candidate in candidates {
         if !candidate.exists() {
             continue;

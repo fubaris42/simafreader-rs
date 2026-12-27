@@ -216,7 +216,10 @@ fn walk_blocks(
                             for part in li.children() {
                                 if let Some(pel) = ElementRef::wrap(part) {
                                     let ptag = pel.value().name().to_ascii_lowercase();
-                                    if matches!(ptag.as_str(), "ul" | "ol" | "pre" | "table" | "img" | "figure") {
+                                    if matches!(
+                                        ptag.as_str(),
+                                        "ul" | "ol" | "pre" | "table" | "img" | "figure"
+                                    ) {
                                         walk_blocks(pel, resolver, list_depth + 1, &mut nested);
                                         continue;
                                     }
@@ -343,10 +346,7 @@ fn collect_inlines(el: ElementRef<'_>, inherited: SpanStyle, out: &mut Vec<Inlin
             let alt = el.value().attr("alt").unwrap_or("image");
             out.push(InlineSpan {
                 text: format!("[img: {alt}]"),
-                style: SpanStyle {
-                    dim: true,
-                    ..style
-                },
+                style: SpanStyle { dim: true, ..style },
             });
             return;
         }
@@ -418,7 +418,10 @@ fn extract_code_lang(pre: ElementRef<'_>) -> Option<String> {
     let check = |el: ElementRef<'_>| -> Option<String> {
         let class = el.value().attr("class")?;
         for tok in class.split_whitespace() {
-            if let Some(lang) = tok.strip_prefix("language-").or_else(|| tok.strip_prefix("lang-")) {
+            if let Some(lang) = tok
+                .strip_prefix("language-")
+                .or_else(|| tok.strip_prefix("lang-"))
+            {
                 if !lang.is_empty() {
                     return Some(lang.to_ascii_lowercase());
                 }
@@ -480,7 +483,12 @@ fn parse_table(table: ElementRef<'_>) -> Option<Block> {
                 .and_then(|s| s.parse::<usize>().ok())
                 .unwrap_or(1)
                 .clamp(1, 32);
-            let align = match cel.value().attr("align").map(|s| s.to_ascii_lowercase()).as_deref() {
+            let align = match cel
+                .value()
+                .attr("align")
+                .map(|s| s.to_ascii_lowercase())
+                .as_deref()
+            {
                 Some("center") => Align::Center,
                 Some("right") => Align::Right,
                 _ => Align::Left,
@@ -541,7 +549,13 @@ fn parse_image(el: ElementRef<'_>, resolver: &ImageResolver<'_>) -> Option<Block
             reason: Some("remote image not fetched".to_string()),
         });
     }
-    let clean_ref = raw_src.split('#').next().unwrap_or(&raw_src).split('?').next().unwrap_or(&raw_src);
+    let clean_ref = raw_src
+        .split('#')
+        .next()
+        .unwrap_or(&raw_src)
+        .split('?')
+        .next()
+        .unwrap_or(&raw_src);
     let decoded_ref = percent_decode(clean_ref);
     let mime = Some(guess_mime(&decoded_ref).to_string());
     if let Some(zip_base) = resolver.zip_base {
@@ -642,6 +656,9 @@ mod tests {
 
     #[test]
     fn resolves_relative_zip_paths() {
-        assert_eq!(resolve_relative_zip("OEBPS/text", "../images/fig1.png"), "OEBPS/images/fig1.png");
+        assert_eq!(
+            resolve_relative_zip("OEBPS/text", "../images/fig1.png"),
+            "OEBPS/images/fig1.png"
+        );
     }
 }

@@ -47,7 +47,10 @@ pub fn parse_mathml(xml: &str, block_mode: bool) -> Block {
 fn find_latex_annotation(node: Node) -> Option<String> {
     for desc in node.descendants() {
         if desc.tag_name().name() == "annotation" {
-            let enc = desc.attribute("encoding").unwrap_or("").to_ascii_lowercase();
+            let enc = desc
+                .attribute("encoding")
+                .unwrap_or("")
+                .to_ascii_lowercase();
             if enc.contains("tex") || enc.contains("latex") {
                 let text = desc.text().unwrap_or("").trim();
                 if !text.is_empty() {
@@ -72,7 +75,9 @@ fn render_linear(node: Node) -> String {
         "math" | "mrow" | "mstyle" | "mpadded" | "mphantom" | "semantics" | "maction" => {
             child_elems(node)
                 .into_iter()
-                .filter(|c| c.tag_name().name() != "annotation" && c.tag_name().name() != "annotation-xml")
+                .filter(|c| {
+                    c.tag_name().name() != "annotation" && c.tag_name().name() != "annotation-xml"
+                })
                 .map(render_linear)
                 .collect::<Vec<_>>()
                 .join("")
@@ -92,7 +97,11 @@ fn render_linear(node: Node) -> String {
         "mroot" => {
             let ch = child_elems(node);
             if ch.len() >= 2 {
-                format!("{}√({})", to_superscript(&render_linear(ch[1])), render_linear(ch[0]))
+                format!(
+                    "{}√({})",
+                    to_superscript(&render_linear(ch[1])),
+                    render_linear(ch[0])
+                )
             } else {
                 ch.into_iter().map(render_linear).collect()
             }
@@ -100,7 +109,11 @@ fn render_linear(node: Node) -> String {
         "msup" => {
             let ch = child_elems(node);
             if ch.len() >= 2 {
-                format!("{}{}", render_linear(ch[0]), to_superscript(&render_linear(ch[1])))
+                format!(
+                    "{}{}",
+                    render_linear(ch[0]),
+                    to_superscript(&render_linear(ch[1]))
+                )
             } else {
                 ch.into_iter().map(render_linear).collect()
             }
@@ -108,7 +121,11 @@ fn render_linear(node: Node) -> String {
         "msub" => {
             let ch = child_elems(node);
             if ch.len() >= 2 {
-                format!("{}{}", render_linear(ch[0]), to_subscript(&render_linear(ch[1])))
+                format!(
+                    "{}{}",
+                    render_linear(ch[0]),
+                    to_subscript(&render_linear(ch[1]))
+                )
             } else {
                 ch.into_iter().map(render_linear).collect()
             }
@@ -277,7 +294,9 @@ fn render_box(node: Node) -> Vec<String> {
         "math" | "mrow" | "semantics" | "mstyle" | "mpadded" => {
             let children: Vec<Node> = child_elems(node)
                 .into_iter()
-                .filter(|c| c.tag_name().name() != "annotation" && c.tag_name().name() != "annotation-xml")
+                .filter(|c| {
+                    c.tag_name().name() != "annotation" && c.tag_name().name() != "annotation-xml"
+                })
                 .collect();
             if children.len() == 1 {
                 return render_box(children[0]);
@@ -449,7 +468,13 @@ mod tests {
     #[test]
     fn parses_fraction_and_latex() {
         let xml = r#"<math display="block"><semantics><mfrac><mi>a</mi><mi>b</mi></mfrac><annotation encoding="application/x-tex">\frac{a}{b}</annotation></semantics></math>"#;
-        let Block::Math { display_text, linear_text, latex, block_mode } = parse_mathml(xml, true) else {
+        let Block::Math {
+            display_text,
+            linear_text,
+            latex,
+            block_mode,
+        } = parse_mathml(xml, true)
+        else {
             panic!("expected math");
         };
         assert!(block_mode);

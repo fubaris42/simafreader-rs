@@ -242,7 +242,12 @@ pub fn next_speakable_index(texts: &[String], start: usize) -> Option<usize> {
 }
 
 pub fn guess_mime(path: &str) -> &'static str {
-    match path.rsplit('.').next().map(|s| s.to_ascii_lowercase()).as_deref() {
+    match path
+        .rsplit('.')
+        .next()
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
@@ -265,10 +270,16 @@ pub struct RgbaImage {
 pub fn is_supported_image_mime(mime: Option<&str>, src: &str) -> bool {
     if let Some(m) = mime {
         let lower = m.to_ascii_lowercase();
-        return matches!(lower.as_str(), "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp");
+        return matches!(
+            lower.as_str(),
+            "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp"
+        );
     }
     if let Some(ext) = src.rsplit('.').next() {
-        return matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp");
+        return matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "png" | "jpg" | "jpeg" | "gif" | "webp"
+        );
     }
     false
 }

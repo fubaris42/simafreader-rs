@@ -220,7 +220,10 @@ pub fn export_markdown(items: &[Annotation], book_path: Option<&str>, hide_notes
                 continue;
             }
         }
-        let chapter = item.chapter.clone().unwrap_or_else(|| "General".to_string());
+        let chapter = item
+            .chapter
+            .clone()
+            .unwrap_or_else(|| "General".to_string());
         grouped
             .entry(item.book_title.clone())
             .or_default()
