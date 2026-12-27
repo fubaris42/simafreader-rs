@@ -252,7 +252,8 @@ pub fn export_markdown(items: &[Annotation], book_path: Option<&str>, hide_notes
                     AnnotationKind::Note => "Note",
                 };
                 let pct = a.percent.map(|p| format!(" ({p}%)")).unwrap_or_default();
-                out.push_str(&format!("- **{tag}** · `{}`{pct}\n", a.locator));
+                let loc = a.locator.replace('`', "'");
+                out.push_str(&format!("- **{tag}** · `{loc}`{pct}\n"));
                 if let Some(text) = &a.selected_text {
                     if !text.trim().is_empty() {
                         for line in text.lines() {

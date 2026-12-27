@@ -224,7 +224,7 @@ impl App {
         // Spawn optional TTS sidecar after terminal is active.
         if !self.worker.start(&self.settings) {
             self.error = Some(format!(
-                "TTS unavailable: {} not found (reading still works)",
+                "TTS unavailable: {} not found. Install the sidecar with: uv run https://raw.githubusercontent.com/fubaris42/simafreader-rs/refs/heads/main/setup_tts.py",
                 self.worker.python()
             ));
         }
@@ -1298,7 +1298,7 @@ impl App {
             self.error = Some(if self.worker.ever_started || self.worker_stopped {
                 "TTS worker stopped unexpectedly; restart simafreader".to_string()
             } else {
-                format!("TTS unavailable: {} not found", self.worker.python())
+                format!("TTS unavailable: {} not found (run: uv run https://raw.githubusercontent.com/fubaris42/simafreader-rs/refs/heads/main/setup_tts.py)", self.worker.python())
             });
             return;
         }

@@ -3,13 +3,7 @@ use roxmltree::{Document, Node};
 
 /// Parse a MathML XML fragment into a `Block::Math`.
 pub fn parse_mathml(xml: &str, block_mode: bool) -> Block {
-    let wrapped;
-    let src = if xml.contains("xmlns") {
-        xml
-    } else {
-        wrapped = xml.to_string();
-        &wrapped
-    };
+    let src = xml;
     let Ok(doc) = Document::parse(src) else {
         let plain = clean_text(&strip_tags(xml));
         return Block::Math {
