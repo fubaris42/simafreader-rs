@@ -64,6 +64,8 @@ impl TtsWorker {
         if self.ever_started {
             return self.alive();
         }
+        // The worker source is embedded in the binary (include_str!), so the
+        // client install only needs to provide a Python interpreter + deps.
         let spawned = Command::new(&self.python)
             .arg("-c")
             .arg(WORKER_SOURCE)
@@ -89,8 +91,8 @@ impl TtsWorker {
                     buf.clear();
                     match reader.read_until(b'\n', &mut buf) {
                         Ok(0) => break,
-                        Ok(n) => {
-                            if n > MAX_WORKER_LINE_BYTES && !buf.ends_with(b"\n") {
+                        Ok(_) => {
+                            if buf.len() > MAX_WORKER_LINE_BYTES {
                                 let _ = tx.send(TtsEvent::Oversized);
                                 continue;
                             }
@@ -203,20 +205,32 @@ pub fn resolve_python() -> String {
                 which(trimmed)
             };
             if let Some(p) = resolved {
-                if p.exists() {
-                    if is_safe_executable(&p) {
-                        return trimmed.to_string();
-                    }
-                    // Unsafe existing interpreter (non-executable or world-writable): fall through.
-                } else {
+                if p.exists() && is_safe_executable(&p) {
                     return trimmed.to_string();
                 }
+                // Unsafe or missing interpreter: fall through to auto-detection.
+                // Missing or unsafe interpreter: fall through to auto-detection.
             } else {
                 return trimmed.to_string();
             }
         }
     }
     let mut candidates = Vec::new();
+    // Client install via setup_tts.py (preferred when present).
+    if let Ok(home) = env::var("HOME") {
+        let t = home.trim();
+        if !t.is_empty() {
+            candidates.push(
+                PathBuf::from(t)
+                    .join(".local")
+                    .join("simafreader")
+                    .join("tts")
+                    .join("venv")
+                    .join("bin")
+                    .join("python"),
+            );
+        }
+    }
     if let Ok(cwd) = env::current_dir() {
         candidates.push(cwd.join(".venv/bin/python"));
         candidates.push(cwd.join("../.venv/bin/python"));

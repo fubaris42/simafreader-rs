@@ -190,108 +190,6 @@ def _store_prefetch_by_gen(gen, key, value, max_entries):
             total_bytes -= _entry_bytes(evicted)
 
 
-class _KokoroOutputStream:
-    """Single reusable sounddevice OutputStream for gapless paragraph auto-advance."""
-
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._stream = None
-        self._rate = None
-        self._queue = deque()
-        self._head = None
-        self._pos = 0
-
-    def _callback(self, outdata, frames, _time_info, _status):
-        written = 0
-        with self._lock:
-            while written < frames:
-                if self._head is None:
-                    if not self._queue:
-                        break
-                    item = self._queue.popleft()
-                    if item[0] == "done":
-                        item[1].set()
-                        continue
-                    self._head = item[1]
-                    self._pos = 0
-                remaining = len(self._head) - self._pos
-                need = frames - written
-                take = remaining if remaining < need else need
-                outdata[written : written + take, 0] = self._head[
-                    self._pos : self._pos + take
-                ]
-                self._pos += take
-                written += take
-                if self._pos >= len(self._head):
-                    self._head = None
-                    self._pos = 0
-            # Drain any trailing done markers that immediately follow the last sample.
-            while self._head is None and self._queue and self._queue[0][0] == "done":
-                self._queue.popleft()[1].set()
-        if written < frames:
-            outdata[written:, 0] = 0.0
-
-    def ensure_open(self, sd, rate):
-        with self._lock:
-            if (
-                self._stream is not None
-                and self._rate == rate
-                and getattr(self._stream, "active", False)
-            ):
-                return
-            old = self._stream
-            self._stream = None
-            self._rate = None
-        if old is not None:
-            try:
-                old.stop()
-                old.close()
-            except Exception:
-                pass
-        stream = sd.OutputStream(
-            samplerate=rate, channels=1, dtype="float32", callback=self._callback
-        )
-        stream.start()
-        with self._lock:
-            self._stream = stream
-            self._rate = rate
-
-    def enqueue(self, audio, np_mod):
-        arr = np_mod.asarray(audio, dtype=np_mod.float32).reshape(-1)
-        if arr.size == 0:
-            return
-        with self._lock:
-            self._queue.append(("audio", arr))
-
-    def mark_done(self, done_event):
-        with self._lock:
-            self._queue.append(("done", done_event))
-
-    def clear(self):
-        with self._lock:
-            self._queue.clear()
-            self._head = None
-            self._pos = 0
-
-    def close(self):
-        with self._lock:
-            self._queue.clear()
-            self._head = None
-            self._pos = 0
-            old = self._stream
-            self._stream = None
-            self._rate = None
-        if old is not None:
-            try:
-                old.stop()
-                old.close()
-            except Exception:
-                pass
-
-
-_kokoro_player = _KokoroOutputStream()
-
-
 def _clear_pending_prefetch():
     global prefetch_pending
     with prefetch_queue_lock:
@@ -346,8 +244,7 @@ def stop(preserve_stream=False, preserve_prefetch=False):
         with prefetch_lock:
             prefetch_gen += 1
         _clear_pending_prefetch()
-    if not preserve_stream:
-        _kokoro_player.clear()
+    # No persistent audio stream anymore (playback is per-block via ffplay).
     with lock:
         job, current = current, None
     if job:
@@ -378,7 +275,11 @@ def _resolve_kokoro_paths():
     roots = (
         [os.path.expanduser(custom_dir)]
         if custom_dir
-        else [os.path.expanduser("~/.local/share/kokoro"), "./models"]
+        else [
+            os.path.expanduser("~/.local/share/kokoro"),
+            os.path.expanduser("~/.local/simafreader/tts/Kokoro-82M-v1.0-ONNX"),
+            "./models",
+        ]
     )
     for root in roots:
         m = (
@@ -410,7 +311,7 @@ def load_kokoro():
             from kokoro_onnx import Kokoro
         except ImportError as exc:
             raise RuntimeError(
-                "Kokoro TTS is not installed (pip install kokoro-onnx sounddevice)"
+                "Kokoro TTS is not installed (pip install kokoro-onnx)"
             ) from exc
         kokoro = Kokoro(paths[0], paths[1])
         kokoro_loaded_paths = paths
@@ -569,101 +470,121 @@ def _stream_kokoro_chunks(engine, job, request, on_chunk):
     return True
 
 
-def play_kokoro(job, request):
-    try:
-        import sounddevice as sd
-    except ImportError as exc:
+def _write_wav(path, audio, rate):
+    import numpy as np
+    import wave
+
+    arr = np.asarray(audio, dtype=np.float32).reshape(-1)
+    int16 = np.clip(arr * 32767.0, -32768, 32767).astype(np.int16)
+    with wave.open(path, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(int16.tobytes())
+
+
+def _resolve_kokoro_player():
+    # Reuse the edge-player resolution (auto -> ffplay/mpv) but return the
+    # player plus WAV-appropriate flags instead of the stdin-oriented ones.
+    configured = config.get("edge_player") or "auto"
+    if configured == "auto":
+        player = shutil.which("ffplay") or shutil.which("mpv")
+    else:
+        player = shutil.which(configured) or (
+            configured
+            if os.path.isfile(configured) and os.access(configured, os.X_OK)
+            else None
+        )
+    if not player:
+        hint = (
+            "Install ffmpeg (ffplay) for Kokoro TTS playback"
+            if configured == "auto"
+            else f"Configured audio player not found: {configured}"
+        )
+        raise RuntimeError(hint)
+    custom_args = config.get("edge_player_args")
+    if isinstance(custom_args, list) and custom_args:
+        return player, [str(a) for a in custom_args]
+    basename = os.path.basename(player)
+    if basename.startswith("mpv"):
+        return player, ["--no-video", "--really-quiet"]
+    if basename.startswith("ffplay"):
+        return player, ["-nodisp", "-autoexit", "-loglevel", "quiet"]
+    return player, []
+
+
+def _play_wav(path, job):
+    player, extra = _resolve_kokoro_player()
+    args = [player, *extra, path]
+    process = subprocess.Popen(
+        args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    job["process"] = process
+    poll = config["poll_interval_sec"]
+    while True:
+        if process.poll() is not None:
+            break
+        if job["stop"].is_set():
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            return False
+        time.sleep(poll)
+    if job["stop"].is_set():
+        return False
+    if process.returncode != 0:
         raise RuntimeError(
-            "sounddevice is not installed (pip install sounddevice)"
-        ) from exc
+            f"Audio player failed (exit {process.returncode}); check ffplay/mpv and audio output"
+        )
+    return True
+
+
+def play_kokoro(job, request):
     engine = load_kokoro()
     key = key_for(request, request["text"])
     poll = config["poll_interval_sec"]
     gen = job.get("prefetch_gen", prefetch_gen)
     upcoming = prefetch_texts(request)
-    use_output_stream = hasattr(sd, "OutputStream")
-    if use_output_stream:
-        import numpy as np
 
-        done_event = threading.Event()
-        opened = False
-
-        def push_chunk(audio, rate):
-            nonlocal opened
-            if job["stop"].is_set() or shutting_down:
-                return
-            if not opened:
-                with playback_lock:
-                    if job["stop"].is_set() or shutting_down:
-                        return
-                    _kokoro_player.ensure_open(sd, rate)
-                    opened = True
-            _kokoro_player.enqueue(audio, np)
-
-        audio_rate = take_prefetch(key)
-        if audio_rate is None:
-            audio_rate, waited = _await_inflight_kokoro(job, key, poll)
-            if job["stop"].is_set():
-                return False
-            if waited and audio_rate is None:
-                audio_rate = take_prefetch(key)
-
-        if audio_rate is not None:
-            audio, rate = audio_rate
-            if job["stop"].is_set():
-                return False
-            push_chunk(audio, rate)
-            _kokoro_player.mark_done(done_event)
-            _schedule_kokoro_prefetch(engine, request, upcoming, gen)
-        else:
-            ok = _stream_kokoro_chunks(engine, job, request, push_chunk)
-            if not ok or not opened:
-                return False
-            _kokoro_player.mark_done(done_event)
-            # Start prefetching immediately after synthesis completes while audio plays out.
-            _schedule_kokoro_prefetch(engine, request, upcoming, gen)
-
-        while not done_event.wait(poll):
-            if job["stop"].is_set() or shutting_down:
-                with playback_lock:
-                    with lock:
-                        still_owner = current is None or current is job
-                    if still_owner:
-                        _kokoro_player.clear()
-                return False
-        return not job["stop"].is_set()
-
-    # Fallback path for environments/mocks without sd.OutputStream.
     audio_rate = take_prefetch(key)
     if audio_rate is None:
-        audio_rate, _ = _await_inflight_kokoro(job, key, poll)
+        audio_rate, waited = _await_inflight_kokoro(job, key, poll)
         if job["stop"].is_set():
             return False
-    if audio_rate is None:
+        if waited and audio_rate is None:
+            audio_rate = take_prefetch(key)
+
+    if audio_rate is not None:
+        audio, rate = audio_rate
+        if job["stop"].is_set():
+            return False
+    else:
         with synth_lock:
             if job["stop"].is_set():
                 return False
-            audio_rate = engine.create(
+            audio, rate = engine.create(
                 request["text"], voice=request["voice"], speed=request["speed"]
             )
-    audio, rate = audio_rate
-    with playback_lock:
-        if job["stop"].is_set():
-            return False
-        sd.play(audio, rate)
-    _schedule_kokoro_prefetch(engine, request, upcoming, gen)
-    while True:
-        stream = sd.get_stream()
-        if not stream or not stream.active:
-            break
-        if job["stop"].wait(poll):
-            with playback_lock:
-                with lock:
-                    still_owner = current is None or current is job
-                if still_owner:
-                    sd.stop()
-            return False
-    return not job["stop"].is_set()
+        _schedule_kokoro_prefetch(engine, request, upcoming, gen)
+
+    if job["stop"].is_set():
+        return False
+
+    import tempfile
+
+    fd, wav_path = tempfile.mkstemp(suffix=".wav", prefix="simafreader-")
+    os.close(fd)
+    try:
+        _write_wav(wav_path, audio, rate)
+        ok = _play_wav(wav_path, job)
+        _schedule_kokoro_prefetch(engine, request, upcoming, gen)
+        return ok
+    finally:
+        try:
+            os.unlink(wav_path)
+        except OSError:
+            pass
 
 
 def edge_rate(speed):
@@ -684,7 +605,8 @@ def edge_finished(job, process):
 def _resolve_edge_player():
     configured = config.get("edge_player") or "auto"
     if configured == "auto":
-        player = shutil.which("mpv") or shutil.which("ffplay")
+        # ffmpeg (ffplay) is the required dependency now; mpv is an optional override.
+        player = shutil.which("ffplay") or shutil.which("mpv")
     else:
         player = shutil.which(configured) or (
             configured
@@ -987,8 +909,6 @@ def main():
             handle(line)
     finally:
         stop()
-        _kokoro_player.close()
-
 
 if __name__ == "__main__":
     main()
