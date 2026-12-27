@@ -21,6 +21,22 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+const USAGE: &str = "\
+simafreader - minimal terminal document reader
+
+Usage: simafreader [OPTIONS] <file>
+
+Options:
+  -h, --help              Print this help and exit
+  -V, --version           Print version and exit
+      --init              Create a default config file and exit
+      --zen               Start in zen mode
+      --justify           Justify paragraphs
+      --graphics <MODE>   Graphics backend: auto|kitty|sixel|iterm2|unicode|none
+      --margin <N>        Side margin in characters (0-8)
+
+Supported files: .epub, .html, .htm, .xhtml, .pdf, .djvu, .djv";
+
 struct CliArgs {
     file: Option<String>,
     graphics: Option<String>,
@@ -29,9 +45,12 @@ struct CliArgs {
     margin: Option<usize>,
     init: bool,
     version: bool,
+    help: bool,
 }
 
-fn parse_cli(args: &[String]) -> CliArgs {
+/// Parse command-line arguments. Returns an error on unknown options or
+/// malformed values instead of silently dropping them.
+fn parse_cli(args: &[String]) -> Result<CliArgs, String> {
     let mut out = CliArgs {
         file: None,
         graphics: None,
@@ -40,11 +59,14 @@ fn parse_cli(args: &[String]) -> CliArgs {
         margin: None,
         init: false,
         version: false,
+        help: false,
     };
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
-        if a == "--init" {
+        if a == "--help" || a == "-h" {
+            out.help = true;
+        } else if a == "--init" {
             out.init = true;
         } else if a == "--version" || a == "-V" {
             out.version = true;
@@ -53,25 +75,68 @@ fn parse_cli(args: &[String]) -> CliArgs {
         } else if a == "--justify" {
             out.justify = Some(true);
         } else if a == "--graphics" {
+            let Some(val) = args.get(i + 1) else {
+                return Err(
+                    "--graphics requires a value (auto|kitty|sixel|iterm2|unicode|none)"
+                        .to_string(),
+                );
+            };
+            if val.starts_with('-') {
+                return Err(
+                    "--graphics requires a value (auto|kitty|sixel|iterm2|unicode|none)"
+                        .to_string(),
+                );
+            }
             i += 1;
-            out.graphics = Some(args.get(i).cloned().unwrap_or_default());
+            out.graphics = Some(val.clone());
         } else if let Some(val) = a.strip_prefix("--graphics=") {
+            if val.is_empty() {
+                return Err(
+                    "--graphics requires a value (auto|kitty|sixel|iterm2|unicode|none)"
+                        .to_string(),
+                );
+            }
             out.graphics = Some(val.to_string());
         } else if a == "--margin" {
+            let Some(val) = args.get(i + 1) else {
+                return Err("--margin requires a number (0-8)".to_string());
+            };
+            if val.starts_with('-') {
+                return Err("--margin requires a number (0-8)".to_string());
+            }
             i += 1;
-            if let Some(Ok(n)) = args.get(i).map(|s| s.parse::<usize>()) {
-                out.margin = Some(n);
-            }
+            out.margin = Some(
+                val.trim()
+                    .parse::<usize>()
+                    .map_err(|_| format!("--margin expects a number 0-8, got '{val}'"))?,
+            );
         } else if let Some(val) = a.strip_prefix("--margin=") {
-            if let Ok(n) = val.parse::<usize>() {
-                out.margin = Some(n);
+            out.margin = Some(
+                val.trim()
+                    .parse::<usize>()
+                    .map_err(|_| format!("--margin expects a number 0-8, got '{val}'"))?,
+            );
+        } else if !a.starts_with('-') {
+            if out.file.is_some() {
+                return Err(format!(
+                    "multiple files given: '{}' and '{a}' (only one file can be opened)",
+                    out.file.as_deref().unwrap_or_default()
+                ));
             }
-        } else if !a.starts_with('-') && out.file.is_none() {
             out.file = Some(a.to_string());
+        } else {
+            return Err(format!("unknown option '{a}' (try --help)"));
         }
         i += 1;
     }
-    out
+    if let Some(g) = out.graphics.as_deref() {
+        if config::GraphicsRequest::parse(g).is_none() {
+            return Err(format!(
+                "invalid --graphics value '{g}' (auto|kitty|sixel|iterm2|unicode|none)"
+            ));
+        }
+    }
+    Ok(out)
 }
 
 fn load_document(path: &Path, settings: &config::Settings) -> Result<ParsedDocument, String> {
@@ -112,8 +177,19 @@ fn load_document(path: &Path, settings: &config::Settings) -> Result<ParsedDocum
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let cli = parse_cli(&args);
+    let cli = match parse_cli(&args) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("simafreader: {e}");
+            eprintln!("{USAGE}");
+            return ExitCode::FAILURE;
+        }
+    };
 
+    if cli.help {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     if cli.version {
         println!("simafreader {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
@@ -138,15 +214,10 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let (mut settings, mut warning) = load_settings(&config_dir);
+    let (mut settings, warning) = load_settings(&config_dir);
     if let Some(g) = cli.graphics.as_deref() {
         if let Some(req) = GraphicsRequest::parse(g) {
             settings.graphics = req;
-        } else {
-            warning = Some(format!(
-                "Invalid --graphics value '{g}', using {}",
-                settings.graphics.as_str()
-            ));
         }
     }
     if let Some(j) = cli.justify {
@@ -171,4 +242,72 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn help_flag() {
+        assert!(parse_cli(&args(&["--help"])).unwrap().help);
+        assert!(parse_cli(&args(&["-h"])).unwrap().help);
+    }
+
+    #[test]
+    fn unknown_option_is_error() {
+        assert!(parse_cli(&args(&["--nope"])).is_err());
+        assert!(parse_cli(&args(&["--nope", "book.epub"])).is_err());
+    }
+
+    #[test]
+    fn graphics_requires_value() {
+        assert!(parse_cli(&args(&["--graphics"])).is_err());
+        assert!(parse_cli(&args(&["--graphics", "--zen"])).is_err());
+        let cli = parse_cli(&args(&["--graphics", "sixel"])).unwrap();
+        assert_eq!(cli.graphics.as_deref(), Some("sixel"));
+    }
+
+    #[test]
+    fn invalid_graphics_value_is_error() {
+        assert!(parse_cli(&args(&["--graphics", "bogus"])).is_err());
+    }
+
+    #[test]
+    fn margin_requires_number() {
+        assert!(parse_cli(&args(&["--margin"])).is_err());
+        assert!(parse_cli(&args(&["--margin", "abc"])).is_err());
+        assert!(parse_cli(&args(&["--margin=abc"])).is_err());
+    }
+
+    #[test]
+    fn margin_parses() {
+        let cli = parse_cli(&args(&["--margin", "4"])).unwrap();
+        assert_eq!(cli.margin, Some(4));
+        let cli = parse_cli(&args(&["--margin=7"])).unwrap();
+        assert_eq!(cli.margin, Some(7));
+    }
+
+    #[test]
+    fn multiple_files_error() {
+        assert!(parse_cli(&args(&["a.epub", "b.epub"])).is_err());
+    }
+
+    #[test]
+    fn file_with_flags() {
+        let cli = parse_cli(&args(&["--zen", "--justify", "doc.xhtml"])).unwrap();
+        assert!(cli.zen);
+        assert_eq!(cli.justify, Some(true));
+        assert_eq!(cli.file.as_deref(), Some("doc.xhtml"));
+    }
+
+    #[test]
+    fn version_flag() {
+        assert!(parse_cli(&args(&["--version"])).unwrap().version);
+        assert!(parse_cli(&args(&["-V"])).unwrap().version);
+    }
 }
