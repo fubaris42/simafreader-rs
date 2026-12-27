@@ -42,6 +42,7 @@ pub fn open_pdf(
             1,
             Some(count),
             None,
+            settings,
         ));
     }
     let total = pdf_page_count(&abs, settings);
@@ -55,6 +56,7 @@ pub fn open_pdf(
         1,
         total,
         Some((1, last)),
+        settings,
     ))
 }
 
@@ -76,6 +78,7 @@ pub fn open_djvu(
             1,
             Some(count),
             None,
+            settings,
         ));
     }
     let total = djvu_page_count(&abs);
@@ -89,6 +92,7 @@ pub fn open_djvu(
         1,
         total,
         Some((1, last)),
+        settings,
     ))
 }
 
@@ -113,6 +117,7 @@ pub fn load_page_window(
         first,
         Some(total_pages),
         Some((first, first + w.min(last - first + 1) - 1)),
+        settings,
     ))
 }
 
@@ -269,6 +274,78 @@ fn split_pages(stdout: &str) -> Vec<String> {
     pages
 }
 
+/// Render a single PDF page to a PNG file using pdftoppm.
+fn render_pdf_page(path: &Path, page: usize, dpi: u32, output: &Path) -> Result<(), String> {
+    if output.exists() {
+        return Ok(());
+    }
+    let prefix = output.with_extension("");
+    let args = vec![
+        "-png".to_string(),
+        "-r".to_string(),
+        dpi.to_string(),
+        "-f".to_string(),
+        page.to_string(),
+        "-l".to_string(),
+        page.to_string(),
+        path.to_string_lossy().to_string(),
+        prefix.to_string_lossy().to_string(),
+    ];
+    run_with_timeout(
+        "pdftoppm",
+        &args,
+        Duration::from_secs(30),
+        "PDF image rendering requires pdftoppm (install poppler-utils)",
+    )?;
+    // pdftoppm outputs prefix-<page>.png
+    let produced = format!("{}-{}.png", prefix.to_string_lossy(), page);
+    let produced = std::path::PathBuf::from(&produced);
+    if produced.exists() && produced != output {
+        let _ = std::fs::rename(&produced, output);
+    }
+    if !output.exists() {
+        return Err(format!("pdftoppm did not produce {}", output.display()));
+    }
+    Ok(())
+}
+
+/// Render a single DJVU page to a PNG file using ddjvu + ImageMagick.
+fn render_djvu_page(path: &Path, page: usize, dpi: u32, output: &Path) -> Result<(), String> {
+    if output.exists() {
+        return Ok(());
+    }
+    let ppm = output.with_extension("ppm");
+    let args = vec![
+        "-format=ppm".to_string(),
+        format!("-page={page}"),
+        path.to_string_lossy().to_string(),
+        ppm.to_string_lossy().to_string(),
+    ];
+    run_with_timeout(
+        "ddjvu",
+        &args,
+        Duration::from_secs(30),
+        "DJVU image rendering requires ddjvu (install djvulibre-bin)",
+    )?;
+    let args = vec![
+        ppm.to_string_lossy().to_string(),
+        "-density".to_string(),
+        dpi.to_string(),
+        output.to_string_lossy().to_string(),
+    ];
+    run_with_timeout(
+        "convert",
+        &args,
+        Duration::from_secs(30),
+        "Image conversion requires ImageMagick (convert)",
+    )?;
+    let _ = std::fs::remove_file(&ppm);
+    if !output.exists() {
+        return Err(format!("convert did not produce {}", output.display()));
+    }
+    Ok(())
+}
+
 fn build_paged_doc(
     path: &Path,
     format: DocumentFormat,
@@ -276,17 +353,59 @@ fn build_paged_doc(
     first_page: usize,
     total_pages: Option<usize>,
     loaded_range: Option<(usize, usize)>,
+    settings: &Settings,
 ) -> ParsedDocument {
     let mut blocks = Vec::new();
     let mut chapters = Vec::new();
     let mut toc = Vec::new();
 
+    // Image cache directory for rendered pages.
+    let image_dir = if settings.pdf.render_page_images {
+        let key = path.file_stem().and_then(|s| s.to_str()).unwrap_or("doc");
+        let dir = crate::cache::cache_root(settings).join("images").join(key);
+        let _ = std::fs::create_dir_all(&dir);
+        Some(dir)
+    } else {
+        None
+    };
+
     for (idx, text) in pages.iter().enumerate() {
         let page_num = first_page + idx;
         let ch_title = format!("Page {page_num}");
         let start = blocks.len();
+
+        // Render page image if enabled.
+        if let Some(ref dir) = image_dir {
+            let img_path = dir.join(format!("page_{page_num}.png"));
+            let rendered = match format {
+                DocumentFormat::Pdf => {
+                    render_pdf_page(path, page_num, settings.pdf.image_dpi, &img_path)
+                }
+                DocumentFormat::Djvu => {
+                    render_djvu_page(path, page_num, settings.pdf.image_dpi, &img_path)
+                }
+                _ => Err("unsupported format".to_string()),
+            };
+            if rendered.is_ok() {
+                blocks.push(DocumentBlock {
+                    block: Block::Image {
+                        src: String::new(),
+                        alt: ch_title.clone(),
+                        mime: Some("image/png".to_string()),
+                        zip_entry: None,
+                        file_path: Some(img_path.to_string_lossy().to_string()),
+                        reason: None,
+                    },
+                    chapter_index: page_num.saturating_sub(1),
+                    chapter_title: ch_title.clone(),
+                    source: format!("p. {page_num} · image"),
+                    page: Some(page_num),
+                });
+            }
+        }
+
         let paragraphs = split_paragraphs(text);
-        let count = paragraphs.len();
+        let count = paragraphs.len() + if image_dir.is_some() { 1 } else { 0 };
         for (local_i, p) in paragraphs.into_iter().enumerate() {
             blocks.push(DocumentBlock {
                 block: Block::Paragraph {

@@ -90,6 +90,10 @@ pub struct PdfConfig {
     pub timeout_ms: u64,
     pub preserve_layout: bool,
     pub pdftotext_bin: String,
+    /// Render each page to a PNG image (requires pdftoppm / ddjvu + convert).
+    pub render_page_images: bool,
+    /// DPI for rendered page images.
+    pub image_dpi: u32,
 }
 
 impl Default for PdfConfig {
@@ -98,6 +102,8 @@ impl Default for PdfConfig {
             timeout_ms: 30_000,
             preserve_layout: true,
             pdftotext_bin: "pdftotext".to_string(),
+            render_page_images: true,
+            image_dpi: 100,
         }
     }
 }
@@ -229,6 +235,9 @@ impl Settings {
         self.pdf_window_pages = self.pdf_window_pages.clamp(5, 500);
         if self.pdf.pdftotext_bin.trim().is_empty() {
             self.pdf.pdftotext_bin = "pdftotext".to_string();
+        }
+        if self.pdf.image_dpi == 0 {
+            self.pdf.image_dpi = 100;
         }
         if self.edge_player.trim().is_empty() {
             self.edge_player = "auto".to_string();
