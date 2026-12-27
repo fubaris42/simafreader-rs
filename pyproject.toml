@@ -1,0 +1,22 @@
+[project]
+name = "simafreader-rs"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "fubaris42", email = "fubar3.14is42@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "edge-tts>=7.4.3",
+    "kokoro-onnx>=0.7.0",
+    "numpy>=2.5.5",
+    "sounddevice>=0.5.6",
+]
+
+[project.scripts]
+simafreader-rs = "simafreader_rs:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"

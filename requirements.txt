@@ -1,0 +1,4 @@
+kokoro-onnx
+sounddevice
+numpy
+edge-tts
