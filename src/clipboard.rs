@@ -22,19 +22,23 @@ pub fn copy_text(text: &str) -> Result<&'static str, String> {
 }
 
 fn try_native_copy(text: &str) -> Option<&'static str> {
-    let candidates: &[(&str, &[&str])] = if env::var_os("WAYLAND_DISPLAY").is_some() {
+    // pbcopy/pbpaste are macOS-only tools; trying them on Linux just wastes
+    // spawn() calls that always fail.
+    let macos = cfg!(target_os = "macos");
+    let wayland = env::var_os("WAYLAND_DISPLAY").is_some();
+    let candidates: &[(&str, &[&str])] = if macos {
+        &[("pbcopy", &[])]
+    } else if wayland {
         &[
             ("wl-copy", &[]),
             ("xclip", &["-selection", "clipboard"]),
             ("xsel", &["--clipboard", "--input"]),
-            ("pbcopy", &[]),
         ]
     } else {
         &[
             ("xclip", &["-selection", "clipboard"]),
             ("xsel", &["--clipboard", "--input"]),
             ("wl-copy", &[]),
-            ("pbcopy", &[]),
         ]
     };
     for &(bin, args) in candidates {
@@ -60,19 +64,21 @@ fn try_native_copy(text: &str) -> Option<&'static str> {
 }
 
 pub fn paste_text() -> Option<String> {
-    let candidates: &[(&str, &[&str])] = if env::var_os("WAYLAND_DISPLAY").is_some() {
+    let macos = cfg!(target_os = "macos");
+    let wayland = env::var_os("WAYLAND_DISPLAY").is_some();
+    let candidates: &[(&str, &[&str])] = if macos {
+        &[("pbpaste", &[])]
+    } else if wayland {
         &[
             ("wl-paste", &["--no-newline"]),
             ("xclip", &["-selection", "clipboard", "-o"]),
             ("xsel", &["--clipboard", "--output"]),
-            ("pbpaste", &[]),
         ]
     } else {
         &[
             ("xclip", &["-selection", "clipboard", "-o"]),
             ("xsel", &["--clipboard", "--output"]),
             ("wl-paste", &["--no-newline"]),
-            ("pbpaste", &[]),
         ]
     };
     for &(bin, args) in candidates {
