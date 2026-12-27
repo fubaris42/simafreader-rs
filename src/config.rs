@@ -82,17 +82,6 @@ impl GraphicsRequest {
             _ => None,
         }
     }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Kitty => "kitty",
-            Self::Sixel => "sixel",
-            Self::Iterm2 => "iterm2",
-            Self::Unicode => "unicode",
-            Self::None => "none",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -113,21 +102,12 @@ impl Default for PdfConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CustomVoices {
     pub kokoro: Vec<String>,
     #[serde(rename = "edge-tts")]
     pub edge_tts: Vec<String>,
-}
-
-impl Default for CustomVoices {
-    fn default() -> Self {
-        Self {
-            kokoro: Vec::new(),
-            edge_tts: Vec::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -349,6 +329,14 @@ pub fn round_step(value: f64, step: f64) -> f64 {
     (value * factor).round() / factor
 }
 
+/// Last-resort state directory when neither XDG nor HOME is set: a per-user
+/// directory under the system temp directory, so we never write state files
+/// into the process working directory.
+pub fn temp_state_dir(app: &str) -> PathBuf {
+    let uid = unsafe { libc::getuid() };
+    env::temp_dir().join(format!("{app}-{uid}"))
+}
+
 pub fn resolve_config_dir() -> PathBuf {
     if let Ok(v) = env::var("SIMAFREADER_CONFIG_DIR") {
         let t = v.trim();
@@ -362,9 +350,12 @@ pub fn resolve_config_dir() -> PathBuf {
             return PathBuf::from(t).join("simafreader");
         }
     }
-    PathBuf::from(env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-        .join(".config")
-        .join("simafreader")
+    match env::var("HOME") {
+        Ok(home) if !home.trim().is_empty() => {
+            PathBuf::from(home).join(".config").join("simafreader")
+        }
+        _ => temp_state_dir("simafreader-config"),
+    }
 }
 
 pub fn load_settings(dir: &Path) -> (Settings, Option<String>) {

@@ -68,10 +68,13 @@ pub fn resolve_data_dir() -> PathBuf {
             return PathBuf::from(t).join("simafreader");
         }
     }
-    PathBuf::from(env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-        .join(".local")
-        .join("share")
-        .join("simafreader")
+    match env::var("HOME") {
+        Ok(home) if !home.trim().is_empty() => PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("simafreader"),
+        _ => crate::config::temp_state_dir("simafreader-data"),
+    }
 }
 
 pub fn now_iso_approx() -> String {
@@ -101,6 +104,7 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (y, m as u32, d as u32)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn make_annotation(
     book_path: &str,
     book_title: &str,

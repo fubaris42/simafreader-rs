@@ -12,7 +12,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const CACHE_SCHEMA_VERSION: &str = "rs-1";
+const CACHE_SCHEMA_VERSION: &str = "rs-2";
 
 #[derive(Serialize, Deserialize)]
 struct CachedDocEnvelope {
@@ -42,24 +42,35 @@ pub fn cache_root(settings: &Settings) -> PathBuf {
             return PathBuf::from(t).join("simafreader");
         }
     }
-    PathBuf::from(env::var("HOME").unwrap_or_else(|_| ".".to_string()))
-        .join(".cache")
-        .join("simafreader")
+    match env::var("HOME") {
+        Ok(home) if !home.trim().is_empty() => {
+            PathBuf::from(home).join(".cache").join("simafreader")
+        }
+        // Never fall back to "." — that scatters the cache into whatever
+        // directory the program happened to be launched from.
+        _ => crate::config::temp_state_dir("simafreader-cache"),
+    }
 }
 
+/// Content-hash cache key. The old key was (path, size, mtime), so a file
+/// replaced in place (e.g. `cp -p`, a backup restore) that happened to keep
+/// the same size and mtime served a stale entry. Hashing the full content
+/// makes staleness impossible; the canonicalized path is included so that a
+/// cached entry always matches the file it was parsed from.
 pub fn file_cache_key(path: &Path) -> Option<String> {
-    let meta = fs::metadata(path).ok()?;
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+    let mut file = File::open(path).ok()?;
     let mut hasher = Sha256::new();
     hasher.update(CACHE_SCHEMA_VERSION.as_bytes());
-    hasher.update(path.to_string_lossy().as_bytes());
-    hasher.update(meta.len().to_le_bytes());
-    hasher.update(mtime.to_le_bytes());
+    let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    hasher.update(abs.to_string_lossy().as_bytes());
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return None,
+        }
+    }
     let digest = hasher.finalize();
     Some(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
@@ -88,7 +99,17 @@ pub fn read_cached_doc(settings: &Settings, path: &Path) -> Option<ParsedDocumen
         match read_bytes_maybe_gz(&candidate)
             .and_then(|b| serde_json::from_slice::<CachedDocEnvelope>(&b).ok())
         {
-            Some(env) if env.version == CACHE_SCHEMA_VERSION => return Some(env.doc),
+            Some(env) if env.version == CACHE_SCHEMA_VERSION => {
+                // Content-hash key + path overwrite: the cached document keeps
+                // the path of the file it was parsed from, so re-anchor it to
+                // the file we actually opened.
+                let mut doc = env.doc;
+                doc.path = fs::canonicalize(path)
+                    .unwrap_or_else(|_| path.to_path_buf())
+                    .to_string_lossy()
+                    .to_string();
+                return Some(doc);
+            }
             _ => {
                 let _ = fs::remove_file(&candidate);
             }
@@ -236,5 +257,60 @@ fn prune_cache(root: &Path, max_bytes: u64) {
         if fs::remove_file(&p).is_ok() {
             total = total.saturating_sub(size);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    fn temp_file(contents: &[u8]) -> PathBuf {
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let path = env::temp_dir().join(format!(
+            "simafreader-cache-test-{}-{}.bin",
+            std::process::id(),
+            n
+        ));
+        fs::write(&path, contents).unwrap();
+        path
+    }
+
+    #[test]
+    fn same_content_at_different_paths_has_different_keys() {
+        let a = temp_file(b"identical content");
+        let b = temp_file(b"identical content");
+        assert_ne!(file_cache_key(&a), file_cache_key(&b));
+        let _ = fs::remove_file(&a);
+        let _ = fs::remove_file(&b);
+    }
+
+    #[test]
+    fn different_content_different_key() {
+        let a = temp_file(b"content one");
+        let b = temp_file(b"content two");
+        assert_ne!(file_cache_key(&a), file_cache_key(&b));
+        let _ = fs::remove_file(&a);
+        let _ = fs::remove_file(&b);
+    }
+
+    #[test]
+    fn same_path_same_size_different_content_different_key() {
+        let path = temp_file(b"original content");
+        let k1 = file_cache_key(&path).unwrap();
+        let fixed_mtime = UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        fs::write(&path, b"replaced content").unwrap();
+        let _ = fs::File::open(&path).unwrap().set_modified(fixed_mtime);
+        let k2 = file_cache_key(&path).unwrap();
+        assert_ne!(k1, k2, "content change must invalidate the key");
+        let k3 = file_cache_key(&path).unwrap();
+        assert_eq!(k2, k3);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn missing_file_has_no_key() {
+        assert!(file_cache_key(Path::new("/nonexistent/simafreader-test")).is_none());
     }
 }
