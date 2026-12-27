@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 current = None
 lock = threading.RLock()
@@ -726,6 +727,7 @@ def play_edge(job, request):
 
 
 def run(job, request):
+    global current
     try:
         ok = (
             play_kokoro(job, request)

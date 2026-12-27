@@ -133,7 +133,7 @@ def setup_venv(force: bool = False) -> None:
 
 def download_model(quantized: bool = False, force: bool = False) -> None:
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    model_name = "model_quantized.onnx" if quantized else "model.onnx"
+    model_name = "kokoro-v1.0.onnx"
     model_url = KOKORO_MODEL_QUANTIZED_URL if quantized else KOKORO_MODEL_URL
     model_path = MODEL_DIR / model_name
     voices_path = MODEL_DIR / "voices-v1.0.bin"
@@ -256,8 +256,9 @@ def write_manifest(quantized: bool) -> None:
         "binary": str(SIMAF_ROOT / "bin" / "simafreader"),
         "python": str(VENV_DIR / "bin" / "python"),
         "model_dir": str(MODEL_DIR),
-        "model": "model_quantized.onnx" if quantized else "model.onnx",
+        "model": "kokoro-v1.0.onnx",
         "voices": "voices-v1.0.bin",
+        "quantized": quantized,
     }
     INSTALL_MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
 
@@ -271,7 +272,7 @@ def main() -> None:
     parser.add_argument("--no-binary", action="store_true", help="skip binary installation")
     args = parser.parse_args()
 
-    install_binary_flag = not args.no_tts and not args.no_binary
+    install_binary_flag = not args.no_tts and not args.tts_only and not args.no_binary
     install_tts = not args.no_tts
 
     if install_tts:
