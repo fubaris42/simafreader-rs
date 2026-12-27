@@ -560,7 +560,7 @@ fn trim_trailing_space(line: &mut Vec<StyledSpan>) {
     }
 }
 
-fn justify_line(line: &mut Vec<StyledSpan>, width: usize) {
+fn justify_line(line: &mut [StyledSpan], width: usize) {
     let cur_w: usize = line.iter().map(|s| str_width(&s.text)).sum();
     let gap_slots: Vec<usize> = line
         .iter()

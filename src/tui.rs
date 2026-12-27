@@ -916,7 +916,7 @@ impl App {
                 }
             }
             "export" => {
-                let hide = rest.iter().any(|&a| a == "--hidden");
+                let hide = rest.contains(&"--hidden");
                 let path = rest.iter().find(|&&a| a != "--hidden").copied();
                 self.export_annotations(path, hide);
             }

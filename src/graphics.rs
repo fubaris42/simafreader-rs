@@ -257,7 +257,7 @@ pub fn encode_iterm2(img: &RgbaImage, cols: usize, rows: usize) -> Result<String
 pub fn encode_sixel(img: &RgbaImage, max_colors: usize) -> String {
     let (w, h) = (img.width as usize, img.height as usize);
     let mut buckets: HashMap<u32, ((u8, u8, u8), usize)> = HashMap::new();
-    for px in img.data.chunks_exact(4) {
+    for px in img.data.as_chunks::<4>().0 {
         if px[3] < 128 {
             continue;
         }
@@ -270,7 +270,7 @@ pub fn encode_sixel(img: &RgbaImage, max_colors: usize) -> String {
             .or_insert(((px[0], px[1], px[2]), 1));
     }
     let mut sorted: Vec<_> = buckets.into_values().collect();
-    sorted.sort_by(|a, b| b.1.cmp(&a.1));
+    sorted.sort_by_key(|b| std::cmp::Reverse(b.1));
     sorted.truncate(max_colors.max(1));
     let palette: Vec<(u8, u8, u8)> = if sorted.is_empty() {
         vec![(0, 0, 0)]
