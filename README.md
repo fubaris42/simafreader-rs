@@ -8,6 +8,7 @@ optional text-to-speech. Supports EPUB, HTML/XHTML, PDF, and DJVU.
 - Reads EPUB, HTML, XHTML, PDF, and DJVU documents in the terminal
 - Inline image rendering via kitty, sixel, iTerm2, or half-block fallbacks
 - Image viewer for full-screen image display
+- PDF and DJVU page image rendering (each page rendered as an inline image)
 - Page-windowed loading for large PDFs and DJVUs (configurable threshold)
 - Disk cache for extracted text (gzip-compressed, LRU-evicted, content-hash keyed)
 - Bookmarks, highlights, and notes persisted per document
@@ -25,6 +26,9 @@ optional text-to-speech. Supports EPUB, HTML/XHTML, PDF, and DJVU.
 - External tools (optional, for PDF/DJVU):
   - `pdftotext`, `pdfinfo` (from poppler-utils)
   - `djvutxt`, `djvudump` (from djvulibre)
+  - `pdftoppm` (from poppler-utils) — for PDF page image rendering
+  - `ddjvu` (from djvulibre) — for DJVU page image rendering
+  - `convert` (from ImageMagick) — for DJVU image conversion
 - Clipboard (optional): `xclip`, `xsel`, `wl-copy`/`wl-paste`, or `pbcopy`/`pbpaste` (macOS only)
 - For TTS: Python 3.13+ with [uv](https://github.com/astral-sh/uv), plus `ffmpeg` (for `ffplay`)
 
@@ -156,6 +160,8 @@ Config fields (all optional, defaults shown):
 | `pdf.timeoutMs` | `30000` | pdftotext timeout |
 | `pdf.preserveLayout` | `true` | Preserve PDF layout |
 | `pdf.pdftotextBin` | `pdftotext` | pdftotext binary name/path |
+| `pdf.renderPageImages` | `true` | Render each PDF/DJVU page to a PNG image |
+| `pdf.imageDpi` | `100` | DPI for rendered page images |
 | `graphics` | `auto` | Graphics backend |
 | `margin` | `0` | Side margin (0-8) |
 | `justify` | `false` | Justify paragraphs |
