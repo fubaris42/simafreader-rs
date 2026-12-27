@@ -3,6 +3,7 @@ name = "simafreader"
 version = "0.1.0"
 edition = "2021"
 description = "Minimal terminal document reader (EPUB, HTML, PDF, DJVU) with images, caching, and optional TTS"
+license = "MIT"
 
 [dependencies]
 base64 = "0.22"
